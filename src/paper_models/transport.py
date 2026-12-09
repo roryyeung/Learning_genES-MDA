@@ -83,7 +83,7 @@ def rate_matrix(grid, heads, K_zone, porosity, alpha_L, alpha_T, open_boundary=T
 def unit_responses(grid, K_true, sources_rc, obs_xyt, n_periods=10, period_days=180, porosity=0.3, alpha_L=40, alpha_T=4):
     """AI GENERATED FUNCTION - G (m, 8): concentration at each observation for a 1 kg/day release.
 
-    sources_rc: the two source cells as (row, col), 0-based. obs_xyt: (m, 3) of x (m), y (m) and time (days);
+    sources_rc: the two source cells as (row, col), **0-based** (Mod.py gives them 1-based: S1_loc=[4,4,1] is (3, 3)); obs_xyt: (m, 3) of x (m), y (m) and time (days);
     every time must be a multiple of period_days. Column 4*s + p is the response to source s releasing during
     stress period p only (p = 0..3, the first four periods). The simulation lasts n_periods periods.
     The time step is the largest that keeps the explicit scheme stable: it must be smaller than the water's
@@ -190,3 +190,28 @@ class Mt3dCase3:
             row, col = cell_of(self.grid, x, y)
             values.append(concentration[np.nonzero(times == t)[0][0], 0, row, col])
         return np.array(values)
+
+
+# ------------------------- MT3D unit responses: a wine-free copy of the real model ----
+G_MT3D_FILE = Path(__file__).parent / "data" / "case3_G_mt3d.npz"
+
+
+def mt3d_unit_responses(mt3d):
+    """AI GENERATED FUNCTION - G_mt3d (m, 8) from the real MT3D: one run per column, 1 kg/day from one source in one period.
+
+    mt3d is a working Mt3dCase3. Column order is the same as `unit_responses` (S1 periods 1-4, then S2 periods 1-4).
+    MT3D's TVD advection is not exactly linear, so G_mt3d @ fluxes only approximates a full MT3D run with those fluxes.
+    """
+    return mt3d(np.eye(8))
+
+
+def save_mt3d_unit_responses(G_mt3d, obs_xyt, source_text, path=G_MT3D_FILE):
+    """AI GENERATED FUNCTION - Save G_mt3d with the observation order (x, y, time) and a provenance note."""
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, G=G_mt3d, obs_xyt=np.asarray(obs_xyt, dtype=float), provenance=np.array(source_text))
+
+
+def load_mt3d_unit_responses(path=G_MT3D_FILE):
+    """AI GENERATED FUNCTION - (G_mt3d, obs_xyt, provenance) from the committed file; needs no wine."""
+    with np.load(path) as saved:
+        return saved["G"], saved["obs_xyt"], str(saved["provenance"])

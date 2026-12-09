@@ -284,3 +284,17 @@ def test_real_mt3d_reproduces_obs_txt_with_the_true_fluxes(tmp_path):
     true_fluxes = np.loadtxt(CASE3 / "Par.txt")[:, 4]
     predicted = model(true_fluxes.reshape(-1, 1))[:, 0]
     assert np.allclose(predicted, np.loadtxt(CASE3 / "Obs.txt")[:, 4], atol=1e-3)
+
+
+# AI-generated test function.
+def test_committed_mt3d_unit_responses_fit_obs_txt_better_than_the_stand_in():
+    from paper_models.transport import load_mt3d_unit_responses
+    G_mt3d, obs_xyt, _ = load_mt3d_unit_responses()                  # needs no wine
+    obs = np.loadtxt(CASE3 / "Obs.txt")
+    assert G_mt3d.shape == (35, 8) and (G_mt3d >= 0).all()
+    assert np.allclose(obs_xyt, obs[:, [0, 1, 3]])                   # same observation order as Obs.txt
+    true_fluxes = np.loadtxt(CASE3 / "Par.txt")[:, 4]
+    error_mt3d = np.sqrt(np.mean((G_mt3d @ true_fluxes - obs[:, 4]) ** 2))
+    error_standin = np.sqrt(np.mean((_case3_responses() @ true_fluxes - obs[:, 4]) ** 2))
+    assert np.corrcoef(G_mt3d @ true_fluxes, obs[:, 4])[0, 1] > 0.999
+    assert error_mt3d < 0.2 * error_standin
