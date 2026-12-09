@@ -275,12 +275,14 @@ class ExternalProgramModel:
     run cmd_prefix + cmd in that directory, optionally check(member_dir, completed)
     (it should raise if the run is bad), then read_output(member_dir) -> 1-D vector.
     cmd_prefix=["wine"] runs Windows executables on Linux.
+    clear_before_run lists file names (e.g. outputs, logs) deleted from the member
+    directory before each run, so a stale file from the previous call is never read.
     Members run in n_workers threads; every failure is reported together.
     """
 
     def __init__(self, template_dir, write_input, cmd, read_output, work_root,
                  n_workers=os.cpu_count(), cmd_prefix=None, check=None,
-                 timeout_s=None):
+                 timeout_s=None, clear_before_run=()):
         self.template_dir = Path(template_dir)
         self.write_input = write_input
         self.cmd = list(cmd)
@@ -290,12 +292,15 @@ class ExternalProgramModel:
         self.cmd_prefix = list(cmd_prefix or [])
         self.check = check
         self.timeout_s = timeout_s
+        self.clear_before_run = list(clear_before_run)
 
     def run_member(self, j, params):
         """AI GENERATED FUNCTION - Run member j and return its output vector."""
         member_dir = self.work_root / f"member_{j:04d}"
         if not member_dir.exists():
             shutil.copytree(self.template_dir, member_dir)
+        for name in self.clear_before_run:
+            (member_dir / name).unlink(missing_ok=True)
         self.write_input(member_dir, params)
         completed = subprocess.run(self.cmd_prefix + self.cmd, cwd=member_dir,
                                    capture_output=True, text=True,
@@ -317,7 +322,7 @@ class ExternalProgramModel:
                 try:
                     outputs.append(future.result())
                 except Exception as error:
-                    failures.append(f"member {j}: {error}")
+                    failures.append(f"member {j}: {type(error).__name__}: {error}")
         if failures:
             raise ForwardModelError(
                 f"{len(failures)} of {N_e} members failed:\n" + "\n".join(failures))
