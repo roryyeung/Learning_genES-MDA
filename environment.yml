@@ -1,0 +1,27 @@
+# Environment for the ES-MDA learning notebooks.
+# Create:  conda env create -f environment.yml
+# Update:  conda env update -f environment.yml --prune
+# Kernel:  python -m ipykernel install --user --name esmda-learn --display-name "Python (esmda-learn)"
+#
+# Pins follow the ML_for_ERT_R2 env (ert-r2) so the TensorFlow surrogate loads the same way.
+# flopy drives the optional real MODFLOW/MT3D cells for paper Cases 2 and 3
+# (the genES-MDA examples pin flopy 3.9.2).
+name: esmda-learn
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - scipy
+  - pandas            # used by src/R2_library
+  - matplotlib
+  - flopy>=3.9
+  - pytest
+  - ipykernel
+  - nbformat          # notebook tests
+  - nbclient
+  - ipython
+  - pip
+  - pip:
+      - tensorflow[and-cuda]==2.21.*
+      - keras==3.15.*
