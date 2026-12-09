@@ -17,6 +17,7 @@ NOTEBOOKS = [
     "01_ESMDA_Foundations",
     "02_Case1_Reverse_Flow_Routing",
     "03_Case2_Hydraulic_Conductivity",
+    "04_Case3_Contaminant_Release",
 ]
 
 

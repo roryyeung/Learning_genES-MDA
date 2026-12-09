@@ -168,3 +168,119 @@ def test_modflow_termination_check_accepts_normal_and_rejects_failed_runs():
     ModflowCase2.check_normal_termination("unused_dir", ok)         # must not raise
     with pytest.raises(RuntimeError, match="Normal termination"):
         ModflowCase2.check_normal_termination("unused_dir", failed)
+
+
+# ------------------------------------------------------- Case 3: transport ----
+import shutil
+
+from paper_models.transport import Mt3dCase3, forward_case3, rate_matrix, unit_responses   # noqa: E402
+
+CASE3 = Path(__file__).resolve().parents[1] / "Examples/Examples_paper_Todaro_et_al_2022/Case3"
+K_CASE3 = np.array([34.56, 17.28, 8.64, 25.92, 60.48])          # m/day, from Case3/Model/Model.py (same zones as Case 2)
+SOURCES_RC = [(3, 3), (3, 6)]                                   # S1_loc, S2_loc of Case3/Mod.py, 0-based (row, col)
+
+
+def _case3_responses():
+    """AI GENERATED FUNCTION - G (35, 8) for the true Case 3 set-up (the aquifer is read from the Case3 files)."""
+    grid = AyvazGrid.from_case_dir(CASE3)
+    obs = np.loadtxt(CASE3 / "Obs.txt")
+    return unit_responses(grid, K_CASE3, SOURCES_RC, obs[:, [0, 1, 3]])
+
+
+# AI-generated test function.
+def test_case3_grid_has_no_well_and_the_flow_is_driven_by_the_heads():
+    grid = AyvazGrid.from_case_dir(CASE3)
+    assert grid.well_cell is None and grid.well_rate == 0.0
+    heads = steady_heads(grid, K_CASE3)
+    assert abs(boundary_inflow(grid, heads, K_CASE3)) < 1e-6      # nothing pumped: what comes in goes out
+    assert np.nanmax(heads) == 100.0 and np.nanmin(heads) == 80.0
+
+
+# AI-generated test function.
+def test_unit_responses_are_nonnegative_and_not_all_zero():
+    G = _case3_responses()
+    assert G.shape == (35, 8)
+    assert (G >= 0).all() and G.max() > 1e-5
+
+
+# AI-generated test function.
+def test_transport_conserves_mass_in_a_closed_box():
+    grid = AyvazGrid.from_case_dir(CASE3)
+    heads = steady_heads(grid, K_CASE3)
+    # Closed box: same flow field, but the constant-head cells no longer carry solute out of the domain.
+    A, cells = rate_matrix(grid, heads, K_CASE3, porosity=0.3, alpha_L=40, alpha_T=4, open_boundary=False)
+    dt = 0.5 / np.abs(A.diagonal()).max()
+    c = np.zeros(len(cells))
+    c[cells.index((3, 3))] = 1.0                                   # 1 kg/m3 of solute in the first source cell
+    mass_before = c.sum()                                          # every cell holds the same water volume
+    for _ in range(400):
+        c = c + dt * (A @ c)
+    assert abs(c.sum() - mass_before) < 0.01 * mass_before
+    assert c.min() >= -1e-12                                       # and the explicit scheme stays non-negative
+
+
+# AI-generated test function.
+def test_open_boundary_lets_mass_leave_through_the_outflow_cells_only():
+    grid = AyvazGrid.from_case_dir(CASE3)
+    heads = steady_heads(grid, K_CASE3)
+    args = (grid, heads, K_CASE3)
+    A_open, cells = rate_matrix(*args, porosity=0.3, alpha_L=40, alpha_T=4)
+    A_closed, _ = rate_matrix(*args, porosity=0.3, alpha_L=40, alpha_T=4, open_boundary=False)
+    for cell, should_leak in [((12, 22), True), ((3, 3), False)]:        # an 80 m constant-head cell, and a source cell
+        c = np.zeros(len(cells))
+        c[cells.index(cell)] = 1.0
+        leak = (A_open @ c).sum() - (A_closed @ c).sum()
+        assert (leak < 0) == should_leak
+        assert abs((A_closed @ c).sum()) < 1e-12                        # the closed box loses nothing
+
+
+# AI-generated test function.
+def test_forward_case3_is_linear_in_the_fluxes():
+    G = _case3_responses()
+    rng = np.random.default_rng(0)
+    f1, f2 = rng.uniform(1000, 9000, (8, 1)), rng.uniform(1000, 9000, (8, 1))
+    both = forward_case3(G, f1 + f2)
+    assert np.allclose(both, forward_case3(G, f1) + forward_case3(G, f2), rtol=0, atol=1e-10)
+    assert forward_case3(G, np.hstack([f1, f2])).shape == (35, 2)
+
+
+# AI-generated test function.
+def test_true_fluxes_reproduce_the_modflow_mt3d_observations():
+    G = _case3_responses()
+    true_fluxes = np.loadtxt(CASE3 / "Par.txt")[:, 4]
+    d_obs = np.loadtxt(CASE3 / "Obs.txt")[:, 4]
+    predicted = G @ true_fluxes
+    correlation = np.corrcoef(predicted, d_obs)[0, 1]
+    print("correlation with Obs.txt:", correlation, " rmse:", np.sqrt(np.mean((predicted - d_obs) ** 2)))
+    assert correlation > 0.9
+
+
+# AI-generated test function.
+def test_mt3d_termination_check_accepts_normal_and_rejects_failed_runs():
+    ok = SimpleNamespace(stdout=" Transport Step: 2\n Program completed.   Total CPU time: 0.02 seconds\n")
+    failed = SimpleNamespace(stdout=" *** Error: cannot open file mt3d_link.ftl\n")
+    Mt3dCase3.check_normal_termination("unused_dir", ok)            # must not raise
+    with pytest.raises(RuntimeError, match="Program completed"):
+        Mt3dCase3.check_normal_termination("unused_dir", failed)
+
+
+# AI-generated test function.
+def test_mt3d_write_input_puts_each_flux_in_its_source_cell_and_period(tmp_path):
+    model = Mt3dCase3.__new__(Mt3dCase3)                             # no executable needed to test the file writer
+    model.sources_rc = SOURCES_RC
+    model.write_input(tmp_path, np.arange(1.0, 9.0) * 1000)
+    lines = (tmp_path / "Ayvaz_trans.ssm").read_text().splitlines()
+    assert lines[2].startswith("         2") and "stress period 1" in lines[2]
+    assert lines[3].split()[:4] == ["1", "4", "4", "1000.00"]      # S1, period 1: layer 1, row 4, col 4
+    assert lines[4].split()[:4] == ["1", "4", "7", "5000.00"]      # S2, period 1
+    assert lines[6].split()[3] == "2000.00"                        # S1, period 2
+    assert lines[-1].split()[3] == "0.00"                          # zero release from period 5 on
+
+
+# AI-generated test function.
+@pytest.mark.skipif(shutil.which("wine") is None, reason="wine is not installed")
+def test_real_mt3d_reproduces_obs_txt_with_the_true_fluxes(tmp_path):
+    model = Mt3dCase3(CASE3, CASE3 / "Model" / "mt3d-usgs_1.1.0_64.exe", tmp_path, cmd_prefix=["wine"], n_workers=1, timeout_s=120)
+    true_fluxes = np.loadtxt(CASE3 / "Par.txt")[:, 4]
+    predicted = model(true_fluxes.reshape(-1, 1))[:, 0]
+    assert np.allclose(predicted, np.loadtxt(CASE3 / "Obs.txt")[:, 4], atol=1e-3)

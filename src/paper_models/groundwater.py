@@ -66,6 +66,7 @@ class AyvazGrid:
     zone: (nrow, ncol) integer zone id of each cell, 0 = inactive cell.
     chd_cells: list of (row, col) constant-head cells, 0-based; chd_heads: their heads (m).
     well_cell: (row, col) of the pumping well; well_rate: m3/day, negative = extraction.
+    Case 3 has no well (flow is driven by the constant heads alone): well_cell is None and well_rate 0.
     """
     zone: np.ndarray
     delr: float
@@ -93,7 +94,8 @@ class AyvazGrid:
             raise ValueError("ibound in Ayvaz_flow.bas does not match the zeros in Kfield_indices.txt")
 
         chd = _read_cell_list(files / "Ayvaz_flow.chd")
-        well = _read_cell_list(files / "Ayvaz_flow.wel")[0]
+        well_file = files / "Ayvaz_flow.wel"
+        well = _read_cell_list(well_file)[0] if well_file.exists() else None
         return cls(zone=zone,
                    delr=_read_constant(files / "Ayvaz_flow.dis", "delr"),
                    delc=_read_constant(files / "Ayvaz_flow.dis", "delc"),
@@ -101,8 +103,8 @@ class AyvazGrid:
                                 - _read_constant(files / "Ayvaz_flow.dis", "botm layer 1")),
                    chd_cells=[(int(row) - 1, int(col) - 1) for _, row, col, _, _ in chd],
                    chd_heads=np.array([head_start for *_, head_start, _ in chd]),
-                   well_cell=(int(well[1]) - 1, int(well[2]) - 1),
-                   well_rate=well[3])
+                   well_cell=None if well is None else (int(well[1]) - 1, int(well[2]) - 1),
+                   well_rate=0.0 if well is None else well[3])
 
 
 # ------------------------------------------------------------------ solve ----
@@ -177,19 +179,22 @@ def steady_heads(grid, K_zone, thickness_m=30.0):
     return heads
 
 
-def heads_at(grid, heads, xy):
-    """AI GENERATED FUNCTION - Heads (m) at points xy (m, 2) of (x, y) in metres, using the cell mapping of Case2/Mod.py.
+def cell_of(grid, x, y):
+    """AI GENERATED FUNCTION - (row, col), 0-based, of the cell containing the point (x, y) m, as in Mod.py.
 
     column = ceil(x / delr), row = nrow - floor(y / delc), both 1-based as in MODFLOW.
     """
     # Note: x = 0 or y = 0 would give index -1 (same mapping as Mod.py; fine for the shipped points).
     n_rows = grid.zone.shape[0]
-    values = []
-    for x, y in xy:
-        col = math.ceil(x / grid.delr)
-        row = n_rows - math.floor(y / grid.delc)
-        values.append(heads[row - 1, col - 1])
-    return np.array(values)
+    return n_rows - math.floor(y / grid.delc) - 1, math.ceil(x / grid.delr) - 1
+
+
+def heads_at(grid, heads, xy):
+    """AI GENERATED FUNCTION - Heads (m) at points xy (m, 2) of (x, y) in metres, using the cell mapping of Case2/Mod.py.
+
+    column = ceil(x / delr), row = nrow - floor(y / delc), both 1-based as in MODFLOW.
+    """
+    return np.array([heads[cell_of(grid, x, y)] for x, y in xy])
 
 
 def boundary_inflow(grid, heads, K_zone, thickness_m=30.0):
@@ -207,6 +212,21 @@ def boundary_inflow(grid, heads, K_zone, thickness_m=30.0):
         if cell_b in boundary:
             inflow += C * (heads[cell_b] - heads[cell_a])
     return inflow
+
+
+def face_flows(grid, heads, K_zone):
+    """AI GENERATED FUNCTION - Water flow (m3/day) across every face between two active cells.
+
+    Returns a list of (cell_a, cell_b, Q, axis): the cells as (row, col), axis "x" (a is left of b)
+    or "y" (a is above b), and Q > 0 when the water goes from a to b. A solute scheme needs these
+    face values, not the cell averages of `darcy_velocity`.
+    """
+    K_cell = _conductivity_field(grid, K_zone)
+    flows = []
+    for cell_a, cell_b, K_link, axis in _links(grid, K_cell):
+        Q = _conductance(grid, K_link, axis, grid.thickness_m) * (heads[cell_a] - heads[cell_b])
+        flows.append((cell_a, cell_b, Q, axis))
+    return flows
 
 
 def darcy_velocity(grid, heads, K_zone, porosity=None):
