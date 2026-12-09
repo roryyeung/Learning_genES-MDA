@@ -115,11 +115,12 @@ def _conductivity_field(grid, K_zone):
     return K_cell
 
 
-def _links(grid, K_cell, thickness_m):
+def _links(grid, K_cell):
     """AI GENERATED FUNCTION - Every link between two neighbouring active cells.
 
-    Returns a list of (cell_a, cell_b, conductance) with cells as (row, col), a above or left of b.
-    The conductance uses the harmonic mean of the two K values (the right average for flow in series).
+    Returns a list of (cell_a, cell_b, K_link, axis) with cells as (row, col), a above or left of b,
+    axis "x" (a is left of b) or "y" (a is above b). K_link is the harmonic mean of the two K values
+    (the right average for flow in series).
     """
     n_rows, n_cols = grid.zone.shape
     links = []
@@ -127,15 +128,19 @@ def _links(grid, K_cell, thickness_m):
         for col in range(n_cols):
             if not grid.active[row, col]:
                 continue
-            for d_row, d_col, width, distance in [(0, 1, grid.delc, grid.delr),
-                                                  (1, 0, grid.delr, grid.delc)]:
+            for d_row, d_col, axis in [(0, 1, "x"), (1, 0, "y")]:
                 row_b, col_b = row + d_row, col + d_col
                 if row_b >= n_rows or col_b >= n_cols or not grid.active[row_b, col_b]:
                     continue
                 K_a, K_b = K_cell[row, col], K_cell[row_b, col_b]
-                K_link = 2 * K_a * K_b / (K_a + K_b)
-                links.append(((row, col), (row_b, col_b), K_link * thickness_m * width / distance))
+                links.append(((row, col), (row_b, col_b), 2 * K_a * K_b / (K_a + K_b), axis))
     return links
+
+
+def _conductance(grid, K_link, axis, thickness_m):
+    """AI GENERATED FUNCTION - C = K * thickness * (face width / distance between centres) for one link (m2/day)."""
+    width, distance = (grid.delc, grid.delr) if axis == "x" else (grid.delr, grid.delc)
+    return K_link * thickness_m * width / distance
 
 
 def steady_heads(grid, K_zone, thickness_m=30.0):
@@ -151,7 +156,8 @@ def steady_heads(grid, K_zone, thickness_m=30.0):
 
     A = lil_matrix((len(free), len(free)))
     b = np.zeros(len(free))
-    for cell_a, cell_b, C in _links(grid, K_cell, thickness_m):
+    for cell_a, cell_b, K_link, axis in _links(grid, K_cell):
+        C = _conductance(grid, K_link, axis, thickness_m)
         for me, other in [(cell_a, cell_b), (cell_b, cell_a)]:
             if me in known:
                 continue
@@ -176,6 +182,7 @@ def heads_at(grid, heads, xy):
 
     column = ceil(x / delr), row = nrow - floor(y / delc), both 1-based as in MODFLOW.
     """
+    # Note: x = 0 or y = 0 would give index -1 (same mapping as Mod.py; fine for the shipped points).
     n_rows = grid.zone.shape[0]
     values = []
     for x, y in xy:
@@ -193,7 +200,8 @@ def boundary_inflow(grid, heads, K_zone, thickness_m=30.0):
     K_cell = _conductivity_field(grid, K_zone)
     boundary = set(grid.chd_cells)
     inflow = 0.0
-    for cell_a, cell_b, C in _links(grid, K_cell, thickness_m):
+    for cell_a, cell_b, K_link, axis in _links(grid, K_cell):
+        C = _conductance(grid, K_link, axis, thickness_m)
         if cell_a in boundary:
             inflow += C * (heads[cell_a] - heads[cell_b])
         if cell_b in boundary:
@@ -201,30 +209,30 @@ def boundary_inflow(grid, heads, K_zone, thickness_m=30.0):
     return inflow
 
 
-def darcy_velocity(grid, heads, K_zone, thickness_m=30.0, porosity=None):
+def darcy_velocity(grid, heads, K_zone, porosity=None):
     """AI GENERATED FUNCTION - Cell-centred flow velocity (vx, vy), two (nrow, ncol) arrays in m/day.
 
-    vx points to +x (right, increasing column) and vy to +y (up, decreasing row).
-    Darcy's law across each cell face gives q = K_link * (head drop) / distance. A cell's velocity
-    is the mean of the faces it has on that axis (one face next to a boundary, none if isolated).
-    With porosity=None this is the Darcy flux q; with a porosity it is the pore-water
-    velocity q / porosity, which is what moves a solute. thickness_m is not needed (K is per unit
-    thickness) but is accepted so the call matches steady_heads.
+    Sign convention: vx is positive towards +x (east, increasing column), vy positive towards +y
+    (north, up the page, decreasing row).
+    Darcy's law across each cell face gives q = K_link * (head drop) / distance. A cell's velocity on
+    one axis is the mean of its two face fluxes (the cell-centred convention of MODFLOW post-processing
+    and MT3D). A face on the domain edge or next to an inactive cell is a no-flow face and counts as
+    zero flux, so a cell against a wall gets half of its one open face's flux. Inactive cells get 0.
+    With porosity=None this is the Darcy flux q; with a porosity it is the pore-water velocity
+    q / porosity, which is what moves a solute.
     """
     K_cell = _conductivity_field(grid, K_zone)
-    flux_sum = {"x": np.zeros(grid.zone.shape), "y": np.zeros(grid.zone.shape)}
-    face_count = {"x": np.zeros(grid.zone.shape), "y": np.zeros(grid.zone.shape)}
-    for (row_a, col_a), (row_b, col_b), _ in _links(grid, K_cell, thickness_m):
-        K_a, K_b = K_cell[row_a, col_a], K_cell[row_b, col_b]
-        K_link = 2 * K_a * K_b / (K_a + K_b)
-        drop = heads[row_a, col_a] - heads[row_b, col_b]
-        axis, distance, sign = ("x", grid.delr, 1) if row_a == row_b else ("y", grid.delc, -1)
-        q = sign * K_link * drop / distance          # a is left of / above b; +y is up, so sign = -1 for y
+    face_flux_sum = {"x": np.zeros(grid.zone.shape), "y": np.zeros(grid.zone.shape)}
+    for (row_a, col_a), (row_b, col_b), K_link, axis in _links(grid, K_cell):
+        drop = heads[row_a, col_a] - heads[row_b, col_b]       # a is left of / above b
+        if axis == "x":
+            q = K_link * drop / grid.delr                      # towards +x when a is higher
+        else:
+            q = -K_link * drop / grid.delc                     # +y is up, a is above b
         for row, col in [(row_a, col_a), (row_b, col_b)]:
-            flux_sum[axis][row, col] += q
-            face_count[axis][row, col] += 1
-    vx = flux_sum["x"] / np.maximum(face_count["x"], 1)
-    vy = flux_sum["y"] / np.maximum(face_count["y"], 1)
+            face_flux_sum[axis][row, col] += q
+    vx = face_flux_sum["x"] / 2
+    vy = face_flux_sum["y"] / 2
     if porosity is not None:
         vx, vy = vx / porosity, vy / porosity
     return vx, vy
@@ -241,7 +249,7 @@ class ModflowCase2:
     reads the binary head file (with flopy) at the observation cells. The Examples/ folder is never written to.
     """
 
-    def __init__(self, case_dir, exe, work_root, cmd_prefix=None, n_workers=4):
+    def __init__(self, case_dir, exe, work_root, cmd_prefix=None, n_workers=4, timeout_s=None):
         self.grid = AyvazGrid.from_case_dir(case_dir)
         self.obs_xy = np.loadtxt(Path(case_dir) / "Obs.txt")[:, :2]
         template_dir = Path(work_root) / "template"
@@ -252,7 +260,7 @@ class ModflowCase2:
         shutil.copy(exe, template_dir / "mf2005dbl.exe")
         self.model = ExternalProgramModel(
             template_dir, self.write_input, ["mf2005dbl.exe", "Ayvaz_flow.nam"], self.read_output,
-            work_root=Path(work_root) / "members", n_workers=n_workers, cmd_prefix=cmd_prefix,
+            work_root=Path(work_root) / "members", n_workers=n_workers, cmd_prefix=cmd_prefix, timeout_s=timeout_s,
             check=self.check_normal_termination, clear_before_run=["Ayvaz_flow.hds", "Ayvaz_flow.list"])
 
     def __call__(self, X):

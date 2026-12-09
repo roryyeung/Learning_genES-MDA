@@ -55,9 +55,13 @@ def test_batch_equals_member_by_member():
 
 
 # ---------------------------------------------------------------- Case 2 ----
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 
-from paper_models.groundwater import AyvazGrid, darcy_velocity, heads_at, steady_heads, boundary_inflow
+import pytest
+
+from paper_models.groundwater import AyvazGrid, ModflowCase2, darcy_velocity, heads_at, steady_heads, boundary_inflow
 
 CASE2 = Path(__file__).resolve().parents[1] / "Examples/Examples_paper_Todaro_et_al_2022/Case2"
 
@@ -70,6 +74,12 @@ def test_grid_is_read_from_the_modflow_files():
     assert len(grid.chd_cells) == 10 and sorted(set(grid.chd_heads)) == [80.0, 100.0]
     assert grid.well_cell == (4, 11) and grid.well_rate == -3000.0
     assert grid.active.sum() == (grid.zone > 0).sum()
+
+
+def _open_strip(n_rows, n_cols):
+    """AI GENERATED FUNCTION - An all-active strip of cells with no boundary conditions (for velocity tests)."""
+    return AyvazGrid(zone=np.ones((n_rows, n_cols), int), delr=100.0, delc=100.0, thickness_m=30.0,
+                     chd_cells=[], chd_heads=np.array([]), well_cell=(0, 0), well_rate=0.0)
 
 
 # AI-generated test function.
@@ -109,12 +119,52 @@ def test_heads_at_uses_the_mod_py_cell_mapping():
 
 
 # AI-generated test function.
-def test_darcy_velocity_of_uniform_gradient():
+def test_darcy_velocity_of_uniform_x_gradient():
     # Head falls 20 m over 500 m (along +x), K = 10 m/day: q = 10 * 0.04 = 0.4 m/day.
-    grid = AyvazGrid(zone=np.ones((3, 6), int), delr=100.0, delc=100.0, thickness_m=30.0,
-                     chd_cells=[], chd_heads=np.array([]), well_cell=(1, 2), well_rate=0.0)
+    grid = _open_strip(3, 6)
     heads = np.tile(np.linspace(100, 80, 6), (3, 1))
     vx, vy = darcy_velocity(grid, heads, np.array([10.0]))
-    assert np.allclose(vx, 0.4) and np.allclose(vy, 0.0)
+    # Cells at the left and right edges have one no-flow face (zero flux), so they get half.
+    assert np.allclose(vx[:, 1:5], 0.4) and np.allclose(vx[:, [0, 5]], 0.2)
+    assert np.allclose(vy, 0.0)
     vx_pore, _ = darcy_velocity(grid, heads, np.array([10.0]), porosity=0.3)
-    assert np.allclose(vx_pore, 0.4 / 0.3)
+    assert np.allclose(vx_pore[:, 1:5], 0.4 / 0.3)
+
+
+# AI-generated test function.
+def test_darcy_velocity_of_uniform_y_gradient_points_down_the_page():
+    # Head is highest in the top row and falls going down (increasing row), so water flows to -y.
+    grid = _open_strip(6, 3)
+    heads = np.tile(np.linspace(100, 80, 6)[:, None], (1, 3))
+    vx, vy = darcy_velocity(grid, heads, np.array([10.0]))
+    assert np.allclose(vy[1:5, :], -0.4) and np.allclose(vy[[0, 5], :], -0.2)
+    assert np.allclose(vx, 0.0)
+
+
+# AI-generated test function.
+def test_darcy_velocity_carries_a_conserved_flux_on_the_ayvaz_case():
+    # All water that enters through the upper-left constant-head cells must cross every
+    # vertical line between them and the well, so the flow summed over a column of cells is the
+    # same for columns 4 to 10 and equals that inflow. A one-sided treatment of cells next to
+    # inactive cells (full face flux instead of half) breaks this, e.g. in column 7 by about 5%.
+    grid = AyvazGrid.from_case_dir(CASE2)
+    K_zone = np.loadtxt(CASE2 / "Par.txt")[:, 4]
+    heads = steady_heads(grid, K_zone)
+    vx, _ = darcy_velocity(grid, heads, K_zone)
+
+    upper = [i for i, h in enumerate(grid.chd_heads) if h == 100.0]
+    upper_grid = replace(grid, chd_cells=[grid.chd_cells[i] for i in upper], chd_heads=grid.chd_heads[upper])
+    upper_inflow = boundary_inflow(upper_grid, heads, K_zone)
+
+    for col in range(4, 11):
+        crossing_flow = vx[:, col].sum() * grid.thickness_m * grid.delc    # m3/day
+        assert abs(crossing_flow / upper_inflow - 1) < 1e-6
+
+
+# AI-generated test function.
+def test_modflow_termination_check_accepts_normal_and_rejects_failed_runs():
+    ok = SimpleNamespace(stdout=" Solving: ...\n  Normal termination of simulation\n")
+    failed = SimpleNamespace(stdout=" *** Error: head file not written\n")
+    ModflowCase2.check_normal_termination("unused_dir", ok)         # must not raise
+    with pytest.raises(RuntimeError, match="Normal termination"):
+        ModflowCase2.check_normal_termination("unused_dir", failed)
