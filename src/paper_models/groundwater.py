@@ -84,7 +84,7 @@ class AyvazGrid:
 
     @classmethod
     def from_case_dir(cls, case_dir):
-        """AI GENERATED FUNCTION - Read the grid from Case2/Model (Kfield_indices.txt and ModelFiles/Ayvaz_flow.*)."""
+        """AI GENERATED FUNCTION - Read the grid from <case_dir>/Model (Kfield_indices.txt and ModelFiles/Ayvaz_flow.*), for Case 2 or Case 3."""
         model_dir = Path(case_dir) / "Model"
         files = model_dir / "ModelFiles"
         zone = np.loadtxt(model_dir / "Kfield_indices.txt", dtype=int)

@@ -313,3 +313,15 @@ def test_stored_mt3d_inversion_has_the_right_shapes_and_recovers_the_true_fluxes
         error = np.sqrt(np.mean((run.X_history[-1].mean(axis=1) - true_fluxes) ** 2))
         assert error < 50                                             # kg/day; the real runs give 22 (reused) and 31 (fresh)
     assert np.allclose(runs["reused"].X_history[0], np.loadtxt(CASE3 / "Ens.txt"))   # started from the repo's prior
+
+
+# AI-generated test function.
+def test_stored_reused_run_reproduces_table_3_of_the_paper():
+    from paper_models.transport import load_esmda_runs
+    runs, _ = load_esmda_runs()
+    table_3 = np.array([   # Table 3 of the paper: median, 5th, 95th percentile (kg/day), S1 SP1-4 then S2 SP1-4
+        (2090, 1948, 2242), (4878, 4527, 5168), (3738, 3293, 3986), (3009, 2886, 3214),
+        (3026, 2994, 3050), (7764, 7560, 7967), (5612, 5215, 5957), (4027, 3798, 4332)])
+    low, median, high = np.percentile(runs["reused"].X_history[-1], [5, 50, 95], axis=1)
+    difference = np.abs(np.column_stack([median, low, high]) - table_3).max()
+    assert difference < 1.0          # kg/day: the real largest difference is 0.5, the rounding of the printed table

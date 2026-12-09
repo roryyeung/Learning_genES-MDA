@@ -57,8 +57,10 @@ def rate_matrix(grid, heads, K_zone, porosity, alpha_L, alpha_T, open_boundary=T
         width, distance = (grid.delc, grid.delr) if axis == "x" else (grid.delr, grid.delc)
         # Advection: Q m3/day moves from "upstream" to "downstream", carrying the upstream concentration.
         upstream, downstream = (cell_a, cell_b) if Q > 0 else (cell_b, cell_a)
-        add(upstream, upstream, -abs(Q) * (1 - DOWNWIND_WEIGHT)); add(upstream, downstream, -abs(Q) * DOWNWIND_WEIGHT)
-        add(downstream, upstream, +abs(Q) * (1 - DOWNWIND_WEIGHT)); add(downstream, downstream, +abs(Q) * DOWNWIND_WEIGHT)
+        add(upstream, upstream, -abs(Q) * (1 - DOWNWIND_WEIGHT))
+        add(upstream, downstream, -abs(Q) * DOWNWIND_WEIGHT)
+        add(downstream, upstream, +abs(Q) * (1 - DOWNWIND_WEIGHT))
+        add(downstream, downstream, +abs(Q) * DOWNWIND_WEIGHT)
         net_inflow[downstream] += abs(Q)
         net_inflow[upstream] -= abs(Q)
         # Dispersion: u along the face normal, w across it (average of the two cells).
@@ -68,8 +70,10 @@ def rate_matrix(grid, heads, K_zone, porosity, alpha_L, alpha_T, open_boundary=T
         speed = np.hypot(u, w)
         D = 0.0 if speed == 0 else (alpha_L * u ** 2 + alpha_T * w ** 2) / speed
         conductance = D * porosity * width * grid.thickness_m / distance          # m3/day per unit concentration
-        add(cell_a, cell_a, -conductance); add(cell_a, cell_b, +conductance)
-        add(cell_b, cell_b, -conductance); add(cell_b, cell_a, +conductance)
+        add(cell_a, cell_a, -conductance)
+        add(cell_a, cell_b, +conductance)
+        add(cell_b, cell_b, -conductance)
+        add(cell_b, cell_a, +conductance)
 
     if open_boundary:
         for cell in grid.chd_cells:
@@ -100,7 +104,7 @@ def unit_responses(grid, K_true, sources_rc, obs_xyt, n_periods=10, period_days=
     dt = period_days / steps_per_period
     obs_step = obs_xyt[:, 2] / dt
     if not np.allclose(obs_step, np.round(obs_step)):
-        raise ValueError("observation times must be multiples of the stress period")
+        raise ValueError(f"observation times must be multiples of the time step ({dt:.3f} days, a whole number of steps per {period_days}-day stress period)")
     obs_step = np.round(obs_step).astype(int)
     obs_index = [index[cell_of(grid, x, y)] for x, y, _ in obs_xyt]
 
@@ -140,7 +144,7 @@ class Mt3dCase3:
     concentration file (with flopy) at the observation cells and times. The Examples/ folder is never written to.
     """
 
-    def __init__(self, case_dir, exe, work_root, cmd_prefix=None, n_workers=4, timeout_s=None):
+    def __init__(self, case_dir, exe, work_root, cmd_prefix=None, n_workers=4, timeout_s=120):
         self.grid = AyvazGrid.from_case_dir(case_dir)
         self.obs = np.loadtxt(Path(case_dir) / "Obs.txt")
         self.sources_rc = [(3, 3), (3, 6)]           # S1_loc, S2_loc of Case3/Mod.py ([row, col, layer], 1-based)
@@ -188,7 +192,10 @@ class Mt3dCase3:
         values = []
         for x, y, _, t, _ in self.obs:
             row, col = cell_of(self.grid, x, y)
-            values.append(concentration[np.nonzero(times == t)[0][0], 0, row, col])
+            saved = np.nonzero(times == t)[0]
+            if len(saved) == 0:
+                raise ValueError(f"MT3D saved no concentrations at the observation time {t:g} days (saved times: {times.tolist()})")
+            values.append(concentration[saved[0], 0, row, col])
         return np.array(values)
 
 
