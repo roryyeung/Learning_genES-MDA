@@ -98,6 +98,7 @@ def test_transforms_round_trip_and_bounds():
 
 # AI-generated test function.
 def test_update_solves_when_R_zero_and_ne_lt_m():
+    # R = 0 with N_e < m is ill-posed; we only require a finite result (no crash)
     rng = np.random.default_rng(4)
     N_p, N_e, m = 4, 10, 30
     X = rng.normal(size=(N_p, N_e))

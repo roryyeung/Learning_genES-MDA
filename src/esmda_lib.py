@@ -9,6 +9,7 @@ Symbols follow the paper:
     alpha  float       inflation coefficient of one iteration (Eq. 3)
     rho                Gaspari-Cohn localisation weights (Eq. 13)
 """
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -159,15 +160,15 @@ def aes(X):
 def _solve_right(A, B):
     """AI GENERATED FUNCTION - Returns B @ inv(A) for symmetric A.
 
-    Uses np.linalg.solve; if A is singular or very ill-conditioned (for
-    example R = 0 and N_e < m) it falls back to the pseudo-inverse with
-    rcond = 1e-10.
+    Uses np.linalg.solve. Only if solve raises LinAlgError (exactly singular A)
+    does it fall back to the pseudo-inverse with rcond = 1e-10, and then it
+    warns. Note R = 0 with N_e < m is ill-posed: C_YY has rank at most N_e - 1,
+    so solve may return a finite but meaningless result without raising.
     """
     try:
-        if np.linalg.cond(A) > 1e10:
-            raise np.linalg.LinAlgError("ill-conditioned")
         return np.linalg.solve(A, B.T).T
     except np.linalg.LinAlgError:
+        warnings.warn("C_YY + alpha R is singular; used pseudo-inverse (rcond=1e-10).")
         return B @ np.linalg.pinv(A, rcond=1e-10)
 
 
@@ -201,7 +202,9 @@ class EsmdaResult:
     X_history: n_iter+1 arrays (N_p, N_e), prior first.
     Y_history: n_iter arrays (m, N_e), predictions made from each iteration's input X.
     alphas:    (n_iter,) coefficients used.
-    metrics:   dict of per-iteration lists: "rmse_obs" (mean prediction vs d_obs), "aes".
+    metrics:   dict of per-iteration lists. "rmse_obs"[i] is the misfit of the
+               ensemble going into update i (mean of the pre-update predictions
+               vs d_obs); "aes"[i] is the spread after update i.
     """
     X_history: list
     Y_history: list
