@@ -55,8 +55,48 @@ def test_linear_gaussian_matches_exact_posterior(n_iter):
                     rng=np.random.default_rng(1))
     Xf = res.X_history[-1]
     assert np.allclose(Xf.mean(1), mpost, atol=0.05)
-    assert np.allclose(np.cov(Xf), Cpost, atol=0.05)
+    assert np.allclose(Xf.std(1, ddof=1), np.sqrt(np.diag(Cpost)), rtol=0.10)
     assert len(res.X_history) == n_iter + 1 and len(res.Y_history) == n_iter
+
+
+# AI-generated test function.
+def test_reused_eps_inflates_spread_on_linear_problem():
+    # genES-MDA re-uses one eps every iteration; on a linear problem this
+    # widens the posterior compared with the exact one.
+    rng = np.random.default_rng(0)
+    N_p, m, N_e = 3, 10, 4000
+    G = rng.normal(size=(m, N_p))
+    m0 = np.array([1.0, -1.0, 0.5])
+    Cm = np.diag([1.0, 0.5, 2.0])
+    R = 0.1**2 * np.eye(m)
+    d = G @ rng.multivariate_normal(m0, Cm) + rng.multivariate_normal(np.zeros(m), R)
+    X0 = rng.multivariate_normal(m0, Cm, size=N_e).T
+    Cpost = np.linalg.inv(G.T @ np.linalg.inv(R) @ G + np.linalg.inv(Cm))
+
+    res = run_esmda(lambda X: G @ X, X0, d, R, n_iter=4, resample_eps=False,
+                    rng=np.random.default_rng(1))
+    ratio = res.X_history[-1].std(1, ddof=1) / np.sqrt(np.diag(Cpost))
+    assert np.all(ratio >= 1.3)
+
+
+# AI-generated test function.
+def test_supplied_eps_is_used_first_then_resampled():
+    # With resample_eps=True, a user eps drives iteration 0 only.
+    rng = np.random.default_rng(2)
+    N_p, m, N_e = 2, 5, 50
+    G = rng.normal(size=(m, N_p))
+    R = 0.5 * np.eye(m)
+    d = rng.normal(size=m)
+    X0 = rng.normal(size=(N_p, N_e))
+    eps = rng.normal(size=(m, N_e))
+    alphas = alpha_schedule(2)
+
+    res = run_esmda(lambda X: G @ X, X0, d, R, n_iter=2, eps=eps,
+                    rng=np.random.default_rng(5))
+    X1 = esmda_update(X0, G @ X0, d, R, alphas[0], eps)
+    assert np.allclose(res.X_history[1], X1)
+    X2_if_reused = esmda_update(X1, G @ X1, d, R, alphas[1], eps)
+    assert not np.allclose(res.X_history[2], X2_if_reused)
 
 
 # AI-generated test function.

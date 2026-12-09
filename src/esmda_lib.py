@@ -219,7 +219,7 @@ class EsmdaResult:
 
 def run_esmda(forward, X0, d_obs, R, n_iter, alpha_geo=1.0, transform=Identity(),
               rho=None, inflation=1.0, relaxation=0.0, eps=None, rng=None,
-              callback=None):
+              callback=None, resample_eps=True):
     """AI GENERATED FUNCTION - Run ES-MDA for n_iter iterations (same order as genESMDA/ES_MDA.py).
 
     forward(X) maps (N_p, N_e) parameters to (m, N_e) predictions.
@@ -228,21 +228,34 @@ def run_esmda(forward, X0, d_obs, R, n_iter, alpha_geo=1.0, transform=Identity()
     rho: optional (rho_xy, rho_yy) from localisation_matrices.
     inflation: factor on the spread around the mean (1 = off).
     relaxation: w in Eq. 8; X_new = (1-w) X_new + w X_old (0 = off).
-    eps: (m, N_e) perturbations; drawn once from N(0, R) if None and reused
-    every iteration, scaled by sqrt(alpha_i), as genES-MDA does.
+    eps: optional (m, N_e) perturbations from N(0, R), scaled by sqrt(alpha_i)
+    in the update. If None, they are drawn with rng.
+    resample_eps=True (default): a fresh eps is drawn every iteration, as in
+    Emerick & Reynolds (2013); this gives the exact posterior for a linear-
+    Gaussian problem. A user-supplied eps is used for the first iteration only.
+    resample_eps=False: one eps (the supplied one, or one draw) is reused every
+    iteration, exactly as genESMDA/ES_MDA.py line 119; this widens the
+    posterior spread (about 2x for N = 4 on a linear problem).
     callback(i, X, Y): optional, called after each iteration with the new X.
     """
     rng = np.random.default_rng() if rng is None else rng
     d_obs = np.asarray(d_obs, dtype=float)
     N_e = X0.shape[1]
+
+    def draw_eps():
+        """AI GENERATED FUNCTION - One (m, N_e) draw of observation perturbations from N(0, R)."""
+        return rng.multivariate_normal(np.zeros(len(d_obs)), R, size=N_e).T
+
     if eps is None:
-        eps = rng.multivariate_normal(np.zeros(len(d_obs)), R, size=N_e).T
+        eps = draw_eps()
     rho_xy, rho_yy = rho if rho is not None else (None, None)
 
     alphas = alpha_schedule(n_iter, alpha_geo)
     X = X0
     result = EsmdaResult([X0], [], alphas, {"rmse_obs": [], "aes": []})
     for i, alpha in enumerate(alphas):
+        if resample_eps and i > 0:
+            eps = draw_eps()
         Y = forward(X)
         Z = transform.forward(X)
         Z_new = esmda_update(Z, Y, d_obs, R, alpha, eps, rho_xy, rho_yy)
