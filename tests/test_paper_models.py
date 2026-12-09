@@ -10,18 +10,27 @@ RATING = (0.5, 0.5, 20.0)
 
 
 def _hydrograph(n_t=200):
-    """AI GENERATED FUNCTION - A smooth flood wave that has fully passed by the end."""
+    """AI GENERATED FUNCTION - A flood wave on zero base flow that has fully passed by the end."""
     t = np.arange(n_t)
-    return 8.0 + 25.0 * np.exp(-((t - 40) / 12.0) ** 2)
+    return 25.0 * np.exp(-((t - 40) / 12.0) ** 2)
 
 
 # AI-generated test function.
 def test_mass_balance_after_the_wave_has_passed():
     q_in = _hydrograph()
     q_trib = np.full(q_in.size, 5.0)
-    # Route to flow, using the same two reaches that route_and_stage uses.
-    q_total_out = muskingum(muskingum(q_in, DT, K_S[0], X_MUSK[0]) + q_trib, DT, K_S[1], X_MUSK[1])
-    assert abs(q_total_out.sum() / (q_in.sum() + q_trib.sum()) - 1) < 0.02
+    linear_rating = (1.0, 1.0, 0.0)          # stage = Q, so the output is the discharge itself
+    q_out = route_and_stage(q_in, DT, K_S, X_MUSK, q_trib, linear_rating)
+    assert abs(q_out.sum() / (q_in.sum() + q_trib.sum()) - 1) < 1e-3
+
+
+# AI-generated test function.
+def test_pulse_peak_comes_later_and_lower():
+    q_in = np.zeros(60)
+    q_in[10] = 30.0
+    q_out = muskingum(q_in, DT, K_S[0], X_MUSK[0])
+    assert q_out.argmax() > q_in.argmax()
+    assert q_out.max() < q_in.max()
 
 
 # AI-generated test function.

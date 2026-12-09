@@ -18,7 +18,8 @@ def muskingum(q_in, dt_s, K_s, x_musk):
     q_in: (n_t,) or (n_t, N_e) inflow in m3/s. K_s: storage time of the reach (s).
     x_musk: weighting factor, 0 to 0.5 (0 = pure storage, 0.5 = pure delay).
     Each outflow value is c0 * inflow_now + c1 * inflow_before + c2 * outflow_before,
-    with c0 + c1 + c2 = 1. The reach starts at steady state (outflow = first inflow).
+    with c0 + c1 + c2 = 1. All three are non-negative (no dip below the inflow) when
+    K_s * x_musk <= dt_s / 2 and K_s * (1 - x_musk) >= dt_s / 2. The reach starts at steady state (outflow = first inflow).
     """
     denominator = K_s * (1 - x_musk) + 0.5 * dt_s
     c0 = (0.5 * dt_s - K_s * x_musk) / denominator
@@ -42,10 +43,9 @@ def route_and_stage(q_in, dt_s, K_s, x_musk, q_tributary, rating):
     Returns the stage with the same shape as q_in (m).
     """
     a, b, h0 = rating
-    q_junction_in = q_in
     tributary = q_tributary if q_in.ndim == 1 else q_tributary[:, None]
 
-    q_reach_1 = muskingum(q_junction_in, dt_s, K_s[0], x_musk[0])
+    q_reach_1 = muskingum(q_in, dt_s, K_s[0], x_musk[0])
     q_total = q_reach_1 + tributary
     q_reach_2 = muskingum(q_total, dt_s, K_s[1], x_musk[1])
     return h0 + a * q_reach_2 ** b
