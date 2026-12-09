@@ -15,6 +15,7 @@ NOTEBOOK_DIR = Path(__file__).resolve().parents[1] / "notebooks"
 # Later tasks add their notebook names here.
 NOTEBOOKS = [
     "01_ESMDA_Foundations",
+    "02_Case1_Reverse_Flow_Routing",
 ]
 
 
