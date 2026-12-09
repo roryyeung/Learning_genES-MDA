@@ -9,8 +9,13 @@ Symbols follow the paper:
     alpha  float       inflation coefficient of one iteration (Eq. 3)
     rho                Gaspari-Cohn localisation weights (Eq. 13)
 """
+import os
+import shutil
+import subprocess
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 
@@ -253,3 +258,90 @@ def run_esmda(forward, X0, d_obs, R, n_iter, alpha_geo=1.0, transform=Identity()
         if callback is not None:
             callback(i, X, Y)
     return result
+
+
+# ------------------------------------------------- forward-model adapters ----
+# Both adapters are callables X (N_p, N_e) -> Y (m, N_e), so they plug straight
+# into run_esmda as `forward`.
+class ForwardModelError(RuntimeError):
+    """AI GENERATED FUNCTION - Raised when one or more ensemble members fail."""
+
+
+class ExternalProgramModel:
+    """AI GENERATED FUNCTION - Forward model that runs an external program per member.
+
+    Member j runs in work_root/member_{j:04d}, copied once from template_dir and
+    reused on later calls. For each member we call write_input(member_dir, params),
+    run cmd_prefix + cmd in that directory, optionally check(member_dir, completed)
+    (it should raise if the run is bad), then read_output(member_dir) -> 1-D vector.
+    cmd_prefix=["wine"] runs Windows executables on Linux.
+    Members run in n_workers threads; every failure is reported together.
+    """
+
+    def __init__(self, template_dir, write_input, cmd, read_output, work_root,
+                 n_workers=os.cpu_count(), cmd_prefix=None, check=None,
+                 timeout_s=None):
+        self.template_dir = Path(template_dir)
+        self.write_input = write_input
+        self.cmd = list(cmd)
+        self.read_output = read_output
+        self.work_root = Path(work_root)
+        self.n_workers = n_workers
+        self.cmd_prefix = list(cmd_prefix or [])
+        self.check = check
+        self.timeout_s = timeout_s
+
+    def run_member(self, j, params):
+        """AI GENERATED FUNCTION - Run member j and return its output vector."""
+        member_dir = self.work_root / f"member_{j:04d}"
+        if not member_dir.exists():
+            shutil.copytree(self.template_dir, member_dir)
+        self.write_input(member_dir, params)
+        completed = subprocess.run(self.cmd_prefix + self.cmd, cwd=member_dir,
+                                   capture_output=True, text=True,
+                                   timeout=self.timeout_s)
+        if completed.returncode != 0:
+            raise ForwardModelError(f"exit status {completed.returncode}\n"
+                                    f"{completed.stderr[-500:]}")
+        if self.check is not None:
+            self.check(member_dir, completed)
+        return np.asarray(self.read_output(member_dir), dtype=float)
+
+    def __call__(self, X):
+        """AI GENERATED FUNCTION - Run every member of X (N_p, N_e); return Y (m, N_e)."""
+        N_e = X.shape[1]
+        with ThreadPoolExecutor(max_workers=self.n_workers) as pool:
+            futures = [pool.submit(self.run_member, j, X[:, j]) for j in range(N_e)]
+            outputs, failures = [], []
+            for j, future in enumerate(futures):
+                try:
+                    outputs.append(future.result())
+                except Exception as error:
+                    failures.append(f"member {j}: {error}")
+        if failures:
+            raise ForwardModelError(
+                f"{len(failures)} of {N_e} members failed:\n" + "\n".join(failures))
+        return np.column_stack(outputs)
+
+
+class BatchedModel:
+    """AI GENERATED FUNCTION - Forward model that calls a vectorised predict_fn in batches.
+
+    to_input maps X.T (N_e, N_p) to the model's input batch; from_output maps the
+    model's output batch to (N_e, m). Returns Y (m, N_e).
+    """
+
+    def __init__(self, predict_fn, to_input, from_output, batch_size=256):
+        self.predict_fn = predict_fn
+        self.to_input = to_input
+        self.from_output = from_output
+        self.batch_size = batch_size
+
+    def __call__(self, X):
+        """AI GENERATED FUNCTION - Predict all members of X (N_p, N_e) batch by batch."""
+        inputs = self.to_input(X.T)
+        pieces = []
+        for start in range(0, len(inputs), self.batch_size):
+            batch = inputs[start:start + self.batch_size]
+            pieces.append(self.from_output(self.predict_fn(batch)))
+        return np.concatenate(pieces, axis=0).T
