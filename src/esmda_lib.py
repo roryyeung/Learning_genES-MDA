@@ -231,8 +231,9 @@ def run_esmda(forward, X0, d_obs, R, n_iter, alpha_geo=1.0, transform=Identity()
     eps: optional (m, N_e) perturbations from N(0, R), scaled by sqrt(alpha_i)
     in the update. If None, they are drawn with rng.
     resample_eps=True (default): a fresh eps is drawn every iteration, as in
-    Emerick & Reynolds (2013); this gives the exact posterior for a linear-
-    Gaussian problem. A user-supplied eps is used for the first iteration only.
+    Emerick & Reynolds (2013); for a linear-Gaussian problem this gives the
+    exact posterior in the large-ensemble limit. A user-supplied eps is used
+    for the first iteration only.
     resample_eps=False: one eps (the supplied one, or one draw) is reused every
     iteration, exactly as genESMDA/ES_MDA.py line 119; this widens the
     posterior spread (about 2x for N = 4 on a linear problem).

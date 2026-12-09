@@ -98,6 +98,12 @@ def test_supplied_eps_is_used_first_then_resampled():
     X2_if_reused = esmda_update(X1, G @ X1, d, R, alphas[1], eps)
     assert not np.allclose(res.X_history[2], X2_if_reused)
 
+    # With resample_eps=False the supplied eps is reused, as in genES-MDA.
+    res_reused = run_esmda(lambda X: G @ X, X0, d, R, n_iter=2, eps=eps,
+                           resample_eps=False, rng=np.random.default_rng(5))
+    assert np.allclose(res_reused.X_history[1], X1)
+    assert np.allclose(res_reused.X_history[2], X2_if_reused)
+
 
 # AI-generated test function.
 def test_update_matches_genesmda_formula():
