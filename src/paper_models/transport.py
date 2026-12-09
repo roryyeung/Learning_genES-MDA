@@ -215,3 +215,33 @@ def load_mt3d_unit_responses(path=G_MT3D_FILE):
     """AI GENERATED FUNCTION - (G_mt3d, obs_xyt, provenance) from the committed file; needs no wine."""
     with np.load(path) as saved:
         return saved["G"], saved["obs_xyt"], str(saved["provenance"])
+
+
+# ----------------------- stored runs of the real MT3D inversion (the "store the runs" pattern) ----
+ESMDA_RUN_FILE = Path(__file__).parent / "data" / "case3_mt3d_esmda_run.npz"
+
+
+def save_esmda_runs(runs, provenance, path=ESMDA_RUN_FILE):
+    """AI GENERATED FUNCTION - Save named EsmdaResult objects (X_history, Y_history, alphas, rmse_obs, aes) and a provenance note."""
+    arrays = {"provenance": np.array(provenance)}
+    for name, result in runs.items():
+        arrays[f"{name}__X_history"] = np.array(result.X_history)
+        arrays[f"{name}__Y_history"] = np.array(result.Y_history)
+        arrays[f"{name}__alphas"] = np.asarray(result.alphas)
+        arrays[f"{name}__rmse_obs"] = np.array(result.metrics["rmse_obs"])
+        arrays[f"{name}__aes"] = np.array(result.metrics["aes"])
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    np.savez(path, **arrays)
+
+
+def load_esmda_runs(path=ESMDA_RUN_FILE):
+    """AI GENERATED FUNCTION - ({name: EsmdaResult}, provenance) from the committed file; needs no wine."""
+    from esmda_lib import EsmdaResult
+    runs = {}
+    with np.load(path) as saved:
+        for name in sorted({key.split("__")[0] for key in saved.files if "__" in key}):
+            runs[name] = EsmdaResult(
+                X_history=list(saved[f"{name}__X_history"]), Y_history=list(saved[f"{name}__Y_history"]),
+                alphas=saved[f"{name}__alphas"],
+                metrics={"rmse_obs": list(saved[f"{name}__rmse_obs"]), "aes": list(saved[f"{name}__aes"])})
+        return runs, str(saved["provenance"])

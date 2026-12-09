@@ -298,3 +298,18 @@ def test_committed_mt3d_unit_responses_fit_obs_txt_better_than_the_stand_in():
     error_standin = np.sqrt(np.mean((_case3_responses() @ true_fluxes - obs[:, 4]) ** 2))
     assert np.corrcoef(G_mt3d @ true_fluxes, obs[:, 4])[0, 1] > 0.999
     assert error_mt3d < 0.2 * error_standin
+
+
+# AI-generated test function.
+def test_stored_mt3d_inversion_has_the_right_shapes_and_recovers_the_true_fluxes():
+    from paper_models.transport import load_esmda_runs
+    runs, provenance = load_esmda_runs()                              # needs no wine
+    true_fluxes = np.loadtxt(CASE3 / "Par.txt")[:, 4]
+    assert set(runs) == {"reused", "fresh"} and "MT3D" in provenance
+    for run in runs.values():
+        assert len(run.X_history) == 7 and run.X_history[0].shape == (8, 40)
+        assert len(run.Y_history) == 6 and run.Y_history[0].shape == (35, 40)
+        assert run.alphas.shape == (6,) and len(run.metrics["rmse_obs"]) == 6 and len(run.metrics["aes"]) == 6
+        error = np.sqrt(np.mean((run.X_history[-1].mean(axis=1) - true_fluxes) ** 2))
+        assert error < 50                                             # kg/day; the real runs give 22 (reused) and 31 (fresh)
+    assert np.allclose(runs["reused"].X_history[0], np.loadtxt(CASE3 / "Ens.txt"))   # started from the repo's prior
