@@ -16,6 +16,7 @@ NOTEBOOK_DIR = Path(__file__).resolve().parents[1] / "notebooks"
 NOTEBOOKS = [
     "01_ESMDA_Foundations",
     "02_Case1_Reverse_Flow_Routing",
+    "03_Case2_Hydraulic_Conductivity",
 ]
 
 
