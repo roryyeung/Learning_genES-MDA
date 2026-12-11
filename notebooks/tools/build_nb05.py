@@ -34,8 +34,8 @@ a **buried box** (5 numbers, the surrogate's own training model), a **clay lens*
 Before any inversion, §2 shows why the choice of parameterisation is itself an assumption about the earth, and why a surrogate makes that assumption binding.
 
 **Inputs.**
-- From ML_for_ERT_R2 (read in place, never copied; path from the environment variable `ERT_R2_REPO`, default `../../../260804_ML_for_ERT_R2`): the DNN_Tuned model file, the Run 10 normalisation bounds,
-  the 750 stored test samples (`x_test`, `Y_test`, memory-mapped) and `box_parameters.csv` (the 5000 training boxes).
+- From `data/ert_run12/` in this repo (copied from ML_for_ERT_R2, see the README there): the DNN_Tuned model file, the Run 10 normalisation bounds,
+  the 750 stored test samples (`x_test`, `Y_test`) and `box_parameters.csv` (the 5000 training boxes).
 - R2 (`solver_binaries/R2/R2.e`) and the copied `R2_library`. The chain from parameters to data is in `src/ert/` (box, lens, pixel, R2 runner, surrogate adapter, cache); the box case's settings and seeds are in `src/ert/notebook05.py`.
 - The box case's R2 runs come from a **cache** filled once by `notebooks/05b_run_r2_box_ensembles.py` (§1 explains why).
 
@@ -130,7 +130,7 @@ plt.rcParams["grid.alpha"] = 0.3
 md(r"""
 ## 1. Set-up: the surrogate's training run, and three checks
 
-`run12_config.load()` reads the Run 12 settings from ML_for_ERT_R2 and checks every row of `box_parameters.csv` against the survey and the box prior written in `src/ert/run12_config.py` (it raises an error if they disagree).
+`run12_config.load()` reads the Run 12 settings from `data/ert_run12/` and checks every row of `box_parameters.csv` against the survey and the box prior written in `src/ert/run12_config.py` (it raises an error if they disagree).
 Nothing is typed in from memory: the survey, the prior ranges and the normalisation bounds below all come from, or are checked against, the training run's files. If the data or R2 are missing, the notebook stops here with the reason.
 """)
 
@@ -138,18 +138,16 @@ code(r"""
 try:
     cfg = run12_config.load()
 except FileNotFoundError as error:
-    raise SystemExit(f"Notebook 05 needs ML_for_ERT_R2's Run 12 data, which was not found ({error}). "
-                     "Set the environment variable ERT_R2_REPO and restart the kernel.")
+    raise SystemExit(f"Notebook 05 needs the Run 12 files in data/ert_run12, which are incomplete ({error}).")
 if not mesh.R2_EXE.is_file():
     raise SystemExit("R2 not found at solver_binaries/R2/R2.e")
 
-print("ML_for_ERT_R2:", os.path.relpath(cfg.ert_repo), "   surrogate:", cfg.model_path.relative_to(cfg.ert_repo))
+print("surrogate:", os.path.relpath(cfg.model_path))
 print("survey:   ", cfg.survey)
 print("box prior:", cfg.prior)
 print("ln(rho) and ln(rho_a) normalisation bounds (ln ohm.m):", cfg.norm)
 
-x_test = np.load(cfg.x_test_path, mmap_mode="r")
-Y_test = np.load(cfg.Y_test_path, mmap_mode="r")
+x_test, Y_test = cfg.x_test, cfg.Y_test
 mask = surrogate.valid_mask(cfg)
 m = int(mask.sum())
 print(f"\nstored test set: x_test {x_test.shape} (normalised ln rho on the 107 x 827 input grid), "
@@ -242,7 +240,7 @@ u_stored = notebook05.stored_test_sample_box(cfg, surrogate_model, notebook05.ST
 r2_truths = notebook05.box_r2(cfg, "stored test sample and truth", N_WORKERS)    # BoxR2 + cache
 d_stored_r2 = r2_truths(u_stored[:, None])[:, 0]
 scale = cfg.norm.output_max - cfg.norm.output_min
-d_stored = np.asarray(Y_test[notebook05.STORED_TEST_SAMPLE, ..., 0])[mask] * scale + cfg.norm.output_min
+d_stored = Y_test[notebook05.STORED_TEST_SAMPLE, ..., 0][mask] * scale + cfg.norm.output_min
 d_stored_surrogate = surrogate_model(u_stored[:, None])[:, 0]
 print(f"check 2, R2 against the stored target:        max |difference| = {np.abs(d_stored_r2 - d_stored).max():.1e} ln(ohm.m)")
 print(f"check 3, surrogate against the stored target: RMS {np.sqrt(np.mean((d_stored_surrogate - d_stored) ** 2)):.4f}, "

@@ -1,7 +1,6 @@
 """Tests of notebook 05's shared set-up (src/ert/notebook05.py), the R2 time ledger and the surrogate on any model.
 
-AI-generated test module. Tests that need the ML_for_ERT_R2 data skip if run12_config.load()
-cannot find it (set ERT_R2_REPO).
+AI-generated test module. The Run 12 files are in data/ert_run12/ of this repo.
 """
 import json
 import warnings
@@ -105,11 +104,8 @@ def test_planned_runs_and_estimate():
 
 @pytest.fixture(scope="module")
 def cfg():
-    """AI GENERATED FUNCTION - The Run 12 settings; skips the test if ML_for_ERT_R2's data is not found."""
-    try:
-        return run12_config.load()
-    except FileNotFoundError as error:
-        pytest.skip(f"ML_for_ERT_R2 Run 12 data not found ({error}). Set ERT_R2_REPO.")
+    """AI GENERATED FUNCTION - The Run 12 settings (files in data/ert_run12)."""
+    return run12_config.load()
 
 
 # AI-generated test function.

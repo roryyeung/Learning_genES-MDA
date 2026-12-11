@@ -28,8 +28,7 @@ from ML_library.processing_run12 import normalize_array_log, read_pseudosection_
 
 def valid_mask(cfg):
     """AI GENERATED FUNCTION - (45, 44) bool: the cells of the stored test targets that hold a value (1034)."""
-    Y_test = np.load(cfg.Y_test_path, mmap_mode="r")
-    return ~np.isnan(np.asarray(Y_test[0, ..., 0]))
+    return ~np.isnan(cfg.Y_test[0, ..., 0])
 
 
 def read_r2_table(member_dir):
@@ -158,14 +157,14 @@ class BoxSurrogate(BatchedModel):
 def surrogate_errors(cfg, batch_size=50):
     """AI GENERATED FUNCTION - Surrogate error (prediction - target) in ln(rho_a): (750, 1034).
 
-    One row per stored test sample, on the valid cells (x_test is memory-mapped and predicted
-    batch_size samples at a time). errors.mean(axis=0) is the bias: RMS about 0.0014, max about
+    One row per stored test sample, on the valid cells (predicted batch_size samples at a time).
+    errors.mean(axis=0) is the bias: RMS about 0.0014, max about
     0.0055 ln(ohm.m).
     """
     model = load_model(cfg)
     mask = valid_mask(cfg)
-    x_test = np.load(cfg.x_test_path, mmap_mode="r")
-    Y_test = np.load(cfg.Y_test_path, mmap_mode="r")
+    x_test = cfg.x_test
+    Y_test = cfg.Y_test
     scale = cfg.norm.output_max - cfg.norm.output_min
     errors = []
     for start in range(0, len(x_test), batch_size):

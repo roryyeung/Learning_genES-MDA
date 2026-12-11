@@ -8,21 +8,21 @@ folder (see data/261203_Training_Run_12/261203_Plan_Training_Run_12.md, "Phase 0
   --num_electrodes 48 --seed 42);
 * the normalisation bounds are Run 10's normalization_params.npz.
 
-Nothing is copied out of ML_for_ERT_R2's data/ folder: the paths below point into it, and
-large arrays are memory-mapped.
+The files (the model, the normalisation bounds, the stored test arrays and box_parameters.csv) are
+in data/ert_run12/ of this repo, copied from ML_for_ERT_R2 (see the README there). Nothing is read
+from outside the repo. The two test arrays are compressed .npz files, so they cannot be memory-mapped:
+each is loaded once, on first use, and kept (x_test is 531 MB in memory).
 """
 import math
-import os
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ERT_BRANCH = "Claude-Assisted-Mixup-PCA-and-model-fixes"
-RUN10 = "data/261103_Training_Run_10"
-RUN12 = "data/261203_Training_Run_12"
+DATA_DIR = REPO_ROOT / "data" / "ert_run12"
 MODEL_FILE = "20261203_182738_DNN_Tuned.keras"
 
 
@@ -78,8 +78,10 @@ class Normalisation:
 
 @dataclass(frozen=True)
 class Run12Config:
-    """AI GENERATED FUNCTION - Everything the box case needs from ML_for_ERT_R2. See load()."""
-    ert_repo: Path
+    """AI GENERATED FUNCTION - Everything the box case needs from the Run 12 files. See load().
+
+    x_test and Y_test (properties) are the stored normalised test arrays, loaded once and shared.
+    """
     survey: Survey
     prior: BoxPrior
     norm: Normalisation
@@ -89,6 +91,24 @@ class Run12Config:
     box_csv: Path
     mesh_positions_path: Path
     predictions_path: Path
+
+    @property
+    def x_test(self):
+        """AI GENERATED FUNCTION - (750, 107, 827, 1) float64: normalised ln(rho) of the stored test samples."""
+        return load_array(self.x_test_path, "x_test")
+
+    @property
+    def Y_test(self):
+        """AI GENERATED FUNCTION - (750, 45, 44, 1) float64: normalised ln(rho_a) of the stored test samples."""
+        return load_array(self.Y_test_path, "Y_test")
+
+
+@lru_cache(maxsize=None)
+def load_array(npz_path, key):
+    """AI GENERATED FUNCTION - The array `key` of an .npz file, loaded once per process (read-only)."""
+    array = np.load(npz_path)[key]
+    array.flags.writeable = False
+    return array
 
 
 # The constants of 002_R2_PLPL_Generate_Buried_Box_HPC.py, with the Run 10 job arguments
@@ -103,34 +123,21 @@ PRIOR = BoxPrior(width_m=(1.0, 20.0), height_m=(1.0, 10.0), top_m=(-2.0, -15.0),
                  log10_rho=(math.log10(200.0), math.log10(10000.0)))
 
 
-def ert_repo_path():
-    """AI GENERATED FUNCTION - Path of the ML_for_ERT_R2 repo.
-
-    The environment variable ERT_R2_REPO if set, otherwise "../../../260804_ML_for_ERT_R2".
-    A relative path is taken relative to <this repo>/notebooks, so the result is the same
-    from the notebooks and from pytest at the repo root.
-    """
-    path = Path(os.environ.get("ERT_R2_REPO", "../../../260804_ML_for_ERT_R2"))
-    if not path.is_absolute():
-        path = REPO_ROOT / "notebooks" / path
-    return path.resolve()
-
-
-def load(ert_repo=None):
-    """AI GENERATED FUNCTION - The Run 12 settings, with paths into ert_repo (default ert_repo_path()).
+def load(data_dir=DATA_DIR):
+    """AI GENERATED FUNCTION - The Run 12 settings, with paths into data_dir (default data/ert_run12 of this repo).
 
     Raises FileNotFoundError if a file is missing, and ValueError if box_parameters.csv
     disagrees with SURVEY or PRIOR.
     """
-    ert_repo = ert_repo_path() if ert_repo is None else Path(ert_repo)
-    run12 = ert_repo / RUN12
+    data_dir = Path(data_dir)
     paths = {
-        "norm": ert_repo / RUN10 / "training_data_processing" / "normalization_params.npz",
-        "model": run12 / "ml_models" / "DNN_Tuned" / MODEL_FILE,
-        "x_test": run12 / "training_data_processing" / "x_test_normalized_gridded.npy",
-        "Y_test": run12 / "training_data_processing" / "Y_test_normalized_gridded.npy",
-        "box_csv": run12 / "training_data" / "box_parameters.csv",
-        "mesh_positions": run12 / "training_data_processing" / "mesh_positions.npy",
+        "norm": data_dir / "normalization_params.npz",
+        "model": data_dir / MODEL_FILE,
+        "x_test": data_dir / "x_test_normalized_gridded.npz",
+        "Y_test": data_dir / "Y_test_normalized_gridded.npz",
+        "box_csv": data_dir / "box_parameters.csv",
+        "mesh_positions": data_dir / "mesh_positions.npy",
+        "predictions": data_dir / "DNN_Tuned_predictions.npy",
     }
     for path in paths.values():
         if not path.is_file():
@@ -140,11 +147,10 @@ def load(ert_repo=None):
     norm = Normalisation(*(float(npz[key]) for key in ("input_min", "input_max", "output_min", "output_max")))
     check_against_box_csv(SURVEY, PRIOR, pd.read_csv(paths["box_csv"]))
     return Run12Config(
-        ert_repo=ert_repo, survey=SURVEY, prior=PRIOR, norm=norm,
+        survey=SURVEY, prior=PRIOR, norm=norm,
         model_path=paths["model"], x_test_path=paths["x_test"], Y_test_path=paths["Y_test"],
         box_csv=paths["box_csv"], mesh_positions_path=paths["mesh_positions"],
-        # Tracked on the branch; may be absent from the working tree (see the tests).
-        predictions_path=run12 / "ml_models" / "DNN_Tuned" / "DNN_Tuned_predictions" / "DNN_Tuned_predictions.npy",
+        predictions_path=paths["predictions"],
     )
 
 

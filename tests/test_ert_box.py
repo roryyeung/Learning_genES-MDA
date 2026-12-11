@@ -1,7 +1,7 @@
 """Tests of the ERT buried-box chain: box parameterisation, R2 member runner and DNN_Tuned surrogate.
 
-AI-generated test module. Tests that need the ML_for_ERT_R2 data skip if run12_config.load()
-cannot find it (set ERT_R2_REPO). Tests marked `r2` skip if the R2 binary cannot run.
+AI-generated test module. The Run 12 files are in data/ert_run12/ of this repo.
+Tests marked `r2` skip if the R2 binary cannot run.
 """
 import math
 import subprocess
@@ -20,11 +20,8 @@ from r2_test_utils import write_res_dat as generator_write_res_dat
 
 @pytest.fixture(scope="module")
 def cfg():
-    """AI GENERATED FUNCTION - The Run 12 settings; skips the test if ML_for_ERT_R2's data is not found."""
-    try:
-        return run12_config.load()
-    except FileNotFoundError as error:
-        pytest.skip(f"ML_for_ERT_R2 Run 12 data not found ({error}). Set ERT_R2_REPO.")
+    """AI GENERATED FUNCTION - The Run 12 settings (files in data/ert_run12)."""
+    return run12_config.load()
 
 
 @pytest.fixture(scope="module")
@@ -65,12 +62,16 @@ def dense_forward(keras_model, x, round_operands=None):
 
 # --------------------------------------------------------------- config ----
 # AI-generated test function.
-def test_ert_repo_path_uses_env_var_or_notebooks_relative_default(monkeypatch, tmp_path):
-    monkeypatch.delenv("ERT_R2_REPO", raising=False)
-    expected = (run12_config.REPO_ROOT / "notebooks" / "../../../260804_ML_for_ERT_R2").resolve()
-    assert run12_config.ert_repo_path() == expected
-    monkeypatch.setenv("ERT_R2_REPO", str(tmp_path))
-    assert run12_config.ert_repo_path() == tmp_path.resolve()
+def test_load_reads_only_the_repo_data_folder(cfg, tmp_path):
+    assert run12_config.DATA_DIR == run12_config.REPO_ROOT / "data" / "ert_run12"
+    for path in (cfg.model_path, cfg.x_test_path, cfg.Y_test_path, cfg.box_csv, cfg.mesh_positions_path,
+                 cfg.predictions_path):
+        assert path.parent == run12_config.DATA_DIR
+    assert cfg.x_test is cfg.x_test and cfg.Y_test is cfg.Y_test      # loaded once, shared
+    assert (cfg.x_test.shape, cfg.x_test.dtype) == ((750, 107, 827, 1), np.float64)
+    assert (cfg.Y_test.shape, cfg.Y_test.dtype) == ((750, 45, 44, 1), np.float64)
+    with pytest.raises(FileNotFoundError, match="Run 12 file not found"):
+        run12_config.load(tmp_path)
 
 
 # AI-generated test function.
@@ -212,8 +213,7 @@ def test_background_matches_training_mesh_and_readers(cfg, background, tmp_path)
 @pytest.mark.r2
 @pytest.mark.slow
 def test_r2_member_reproduces_stored_run10_test_sample(cfg, background, tmp_path):
-    x_test = np.load(cfg.x_test_path, mmap_mode="r")
-    Y_test = np.load(cfg.Y_test_path, mmap_mode="r")
+    x_test, Y_test = cfg.x_test, cfg.Y_test
     surrogate_model = surrogate.BoxSurrogate(cfg)
     test_samples = [0, 1, 2]
     U = np.column_stack([notebook05.stored_test_sample_box(cfg, surrogate_model, i) for i in test_samples])
@@ -241,22 +241,11 @@ def test_r2_member_reproduces_stored_run10_test_sample(cfg, background, tmp_path
 # ------------------------------------------------------------ surrogate ----
 # AI-generated test function.
 def test_surrogate_reproduces_stored_prediction(cfg, tmp_path):
-    if cfg.predictions_path.is_file():
-        stored = np.load(cfg.predictions_path)
-    else:
-        # Not on disk: read the tracked file from the branch with `git show` (read-only).
-        tracked = cfg.predictions_path.relative_to(cfg.ert_repo).as_posix()
-        extracted = tmp_path / "DNN_Tuned_predictions.npy"
-        with open(extracted, "wb") as file:
-            shown = subprocess.run(["git", "-C", str(cfg.ert_repo), "show", f"{run12_config.ERT_BRANCH}:{tracked}"],
-                                   stdout=file, stderr=subprocess.PIPE)
-        if shown.returncode != 0:
-            pytest.skip(f"DNN_Tuned_predictions.npy not on disk and git show failed: {shown.stderr.decode()[:200]}")
-        stored = np.load(extracted)
+    stored = np.load(cfg.predictions_path)
 
     model = surrogate.BoxSurrogate(cfg)
     assert isinstance(model, BatchedModel)
-    x_test = np.asarray(np.load(cfg.x_test_path, mmap_mode="r")[:5], dtype=np.float32)
+    x_test = np.asarray(cfg.x_test[:5], dtype=np.float32)
     predicted = model.predict_fn(x_test)
     assert predicted.shape == (5, 45, 44, 1)
 

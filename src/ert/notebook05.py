@@ -125,7 +125,7 @@ def stored_test_sample_box(cfg, surrogate_model, i):
     largest resistivity of x_test[i] (to 1e-4 in log10). Each is rendered with the
     surrogate's to_input; exactly one must equal x_test[i] within 1e-6 (else ValueError).
     """
-    x_test = np.load(cfg.x_test_path, mmap_mode="r")
+    x_test = cfg.x_test
     boxes = pd.read_csv(cfg.box_csv)
     norm = cfg.norm
     log10_rho_max = (x_test[i].max() * (norm.input_max - norm.input_min) + norm.input_min) / np.log(10)

@@ -5,13 +5,12 @@ box case's R2 runs are made here once, and notebook 05 reads them from the cache
 (.cache/ert/notebook05, git-ignored). The calls and seeds are those of the notebook
 (src/ert/notebook05.py), so the notebook finds every member in the cache.
 
-Usage, from the repo root (it also runs on HEX or any Linux machine with the ML_for_ERT_R2 data):
+Usage, from the repo root (it also runs on HEX or any Linux machine with this repo):
 
     python notebooks/05b_run_r2_box_ensembles.py --dry-run    # the plan and a time estimate
     python notebooks/05b_run_r2_box_ensembles.py              # the runs (hours on a 4-core laptop)
 
 Interrupting is safe: every finished chunk of runs is cached, and a re-run skips it.
-Set ERT_R2_REPO if ML_for_ERT_R2 is not at ../../../260804_ML_for_ERT_R2 relative to notebooks/.
 """
 import argparse
 import json
@@ -53,7 +52,7 @@ def main():
     try:
         cfg = run12_config.load()
     except FileNotFoundError as error:
-        sys.exit(f"ML_for_ERT_R2's Run 12 data not found ({error}). Set ERT_R2_REPO.")
+        sys.exit(f"The Run 12 files in data/ert_run12 are incomplete ({error}).")
     print(f"cache: {notebook05.CACHE_DIR.relative_to(REPO_ROOT)}")
     print_plan(args.workers, args.seconds_per_run)
     if args.dry_run:
