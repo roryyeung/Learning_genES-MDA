@@ -310,9 +310,17 @@ def test_surrogate_reproduces_stored_prediction(cfg, tmp_path):
 # AI-generated test function.
 def test_surrogate_error_cov(cfg):
     start = time.perf_counter()
-    C, C_diag = surrogate.surrogate_error_cov(cfg)
-    print(f"\nsurrogate_error_cov: {time.perf_counter() - start:.1f} s; "
-          f"RMS error {np.sqrt(np.mean(np.diag(C))):.4f} ln(ohm.m)")
+    errors = surrogate.surrogate_errors(cfg)
+    C, C_diag = surrogate.surrogate_error_cov(cfg, errors)
+    bias = errors.mean(axis=0)
+    rms_error = np.sqrt(np.mean(errors ** 2))
+    rank = np.linalg.matrix_rank(C)
+    print(f"\nsurrogate_error_cov: {time.perf_counter() - start:.1f} s; RMS error {rms_error:.4f} ln(ohm.m); "
+          f"bias RMS {np.sqrt(np.mean(bias ** 2)):.4f}, max {np.abs(bias).max():.4f}; rank of C {rank}")
+    assert errors.shape == (750, 1034) and bias.shape == (1034,)
+    assert 0.005 <= rms_error <= 0.012                    # ln(ohm.m): a units slip (e.g. normalised units) would fail this
+    assert np.sqrt(np.mean(bias ** 2)) < 0.003 and np.abs(bias).max() < 0.01
+    assert rank < 1034                                    # from 750 samples: C alone is singular, never use it as R
     assert C.shape == C_diag.shape == (1034, 1034)
     assert np.allclose(C, C.T)
     assert np.all(np.diag(C) > 0)

@@ -1,4 +1,4 @@
-"""R2 as the forward model of the buried-box case: one R2 run per ensemble member.
+"""R2 as the forward model: one R2 run per ensemble member (MeshR2; BoxR2 is the buried-box case).
 
 Each member runs in its own folder work_root/members/member_{j:04d} (ExternalProgramModel), so
 parallel runs never share files. Per member:
@@ -16,10 +16,12 @@ about 1-2 minutes on a laptop core.
 import shutil
 from pathlib import Path
 
+import numpy as np
+
 from esmda_lib import ExternalProgramModel
 from ert import mesh
 from ert.box import render_box
-from ert.surrogate import data_vector_from_r2, valid_mask
+from ert.surrogate import data_vector_from_r2, read_r2_table, valid_mask
 
 R2_END_TEXT = "R2 ended normally"
 R2_OUTPUT_FILES = ["R2.out", "R2_forward.dat", "forward_model.dat", "forward_model.vtk",
@@ -64,32 +66,72 @@ def check_r2_run(member_dir, completed, n_measurements):
                            f"{max(len(lines) - 1, 0)}; expected {n_measurements}")
 
 
-class BoxR2(ExternalProgramModel):
-    """AI GENERATED FUNCTION - R2 forward model of the box case: u (5, N_e) -> ln rho_a (1034, N_e).
+def ln_apparent_resistivity(member_dir):
+    """AI GENERATED FUNCTION - ln(rho_a) of every measurement of a run, in protocol order (R2-only surveys)."""
+    return np.log(read_r2_table(member_dir)[:, 2].astype(np.float64))
 
-    cfg: run12_config.Run12Config. work_root: a scratch folder (template/ and members/ go in it).
-    n_workers: parallel R2 runs (one core each). cmd_prefix: e.g. ["wine"] for a Windows R2.
-    timeout_s: per run, in seconds. cache_dir: where the 100 ohm.m background run is cached.
+
+class MeshR2(ExternalProgramModel):
+    """AI GENERATED FUNCTION - R2 forward model of any parameterisation: params (N_p, N_e) -> data (m, N_e).
+
+    survey: run12_config.Survey (SURVEY for the surrogate's mesh, SMALL_SURVEY for the 50 m case).
+    render_fn(background, params): the member's forward-model table (DataFrame as read_forward_model),
+    e.g. the box, lens or pixel map drawn on the background. read_data(member_dir): the data vector
+    of a finished run; the default is ln(rho_a) of every measurement in protocol order.
+    work_root: a scratch folder (template/ and members/ go in it). n_workers: parallel R2 runs
+    (one core each). timeout_s: per run, in seconds (also for the background run). cache_dir: where
+    the uniform-background run is cached. cmd_prefix is put before ./R2.e for the member runs
+    only; R2.e is a Linux binary, so it is normally None.
     """
 
-    def __init__(self, cfg, work_root, n_workers=4, cmd_prefix=None, timeout_s=1800, cache_dir=mesh.CACHE_DIR):
-        self.survey = cfg.survey
-        self.mask = valid_mask(cfg)
+    def __init__(self, survey, render_fn, work_root, read_data=None, n_workers=4, cmd_prefix=None,
+                 timeout_s=1800, cache_dir=mesh.CACHE_DIR):
+        self.survey = survey
+        self.render_fn = render_fn
+        self.read_data = read_data or ln_apparent_resistivity
         template_dir = Path(work_root) / "template"
-        self.n_measurements = prepare_template(template_dir, cfg.survey)
-        self.background = mesh.background_forward_model(cfg.survey, cache_dir)
+        self.n_measurements = prepare_template(template_dir, survey)
+        self.background = mesh.read_forward_model(
+            mesh.background_dir(survey, cache_dir, timeout_s) / "forward_model.dat")
+        r2_mesh = mesh.make_mesh(survey)
+        self.electrode_x = np.array([r2_mesh.x_coords[column - 1] for _, column, _ in r2_mesh.electrodes])
         super().__init__(template_dir, self.write_input, ["./R2.e"], self.read_output,
                          work_root=Path(work_root) / "members", n_workers=n_workers, cmd_prefix=cmd_prefix,
                          check=self.check, timeout_s=timeout_s, clear_before_run=R2_OUTPUT_FILES + ["res.dat"])
 
-    def write_input(self, member_dir, u):
-        """AI GENERATED FUNCTION - Write member_dir/res.dat: the member's box on the background model."""
-        mesh.write_res_dat(Path(member_dir) / "res.dat", render_box(self.background, u, self.survey))
+    def write_input(self, member_dir, params):
+        """AI GENERATED FUNCTION - Write member_dir/res.dat: the member's model drawn on the background."""
+        mesh.write_res_dat(Path(member_dir) / "res.dat", self.render_fn(self.background, params))
 
     def check(self, member_dir, completed):
         """AI GENERATED FUNCTION - check_r2_run with this survey's number of measurements."""
         check_r2_run(member_dir, completed, self.n_measurements)
 
     def read_output(self, member_dir):
-        """AI GENERATED FUNCTION - ln(rho_a) (1034,) of the member's run."""
-        return data_vector_from_r2(member_dir, self.mask)
+        """AI GENERATED FUNCTION - The data vector of the member's run."""
+        return self.read_data(member_dir)
+
+    def observation_positions(self):
+        """AI GENERATED FUNCTION - (n_measurements, 2): pseudosection midpoint x (m) and pseudo-depth z (m, negative).
+
+        Pole-pole: the midpoint of electrodes N and A, and minus the distance between them,
+        for each row of protocol.dat (the same order as the default data vector).
+        """
+        protocol = np.loadtxt(Path(self.template_dir) / "protocol.dat", skiprows=1, dtype=int)
+        x_n, x_a = self.electrode_x[protocol[:, 2] - 1], self.electrode_x[protocol[:, 3] - 1]
+        return np.column_stack([(x_n + x_a) / 2, -np.abs(x_a - x_n)])
+
+
+class BoxR2(MeshR2):
+    """AI GENERATED FUNCTION - R2 forward model of the box case: u (5, N_e) -> ln rho_a (1034, N_e).
+
+    A MeshR2 on the Run 10 mesh, with the box drawn by render_box and the data read as the
+    training targets were (surrogate.data_vector_from_r2). cfg: run12_config.Run12Config. See
+    MeshR2 for work_root, n_workers, cmd_prefix, timeout_s and cache_dir.
+    """
+
+    def __init__(self, cfg, work_root, n_workers=4, cmd_prefix=None, timeout_s=1800, cache_dir=mesh.CACHE_DIR):
+        self.mask = valid_mask(cfg)
+        super().__init__(cfg.survey, lambda background, u: render_box(background, u, cfg.survey), work_root,
+                         read_data=lambda member_dir: data_vector_from_r2(member_dir, self.mask),
+                         n_workers=n_workers, cmd_prefix=cmd_prefix, timeout_s=timeout_s, cache_dir=cache_dir)

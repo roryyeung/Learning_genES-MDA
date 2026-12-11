@@ -5,8 +5,10 @@ The local R2_library (copied from ML_for_ERT_R2's main branch) builds a slightly
 from the one the Run 10 generator used in November 2026. Two things changed later in that repo:
 
 1. Electrode columns. Run 10 put inner electrode k (k = 0 ... 45) on mesh column
-   14 + 18 k, so electrode 2 sits on the first padding column (x = -2 m) and the last
-   electrodes sit in the right-hand padding. main changed this on 2026-12-07 (commit
+   14 + 18 k. Electrode 2 (k = 0, column 14) sits on the innermost left padding node, x = -2.0 m;
+   electrodes 3-46 sit at x = 4.25 ... 197.75 m, every 4.5 m; only electrode 47 (k = 45, column
+   824) is in the right padding, at x = 969.75 m. The remotes (electrodes 1 and 48) are at
+   x = -2030 and 2229.75 m. main changed this on 2026-12-07 (commit
    de58a55). run10_electrode_columns gives the Run 10 columns.
 2. Bottom padding. Run 10's 8 padding nodes were at 24.75 + (0.25 * 8 * i)**2 m; the
    formula changed on 2026-11-25 (commit 388f08c). run10_z_nodes gives the Run 10 nodes.
@@ -24,9 +26,11 @@ import contextlib
 import hashlib
 import io
 import shutil
+import tempfile
 import warnings
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from R2_library.generators import create_protocol_file, generate2DSurvey
@@ -66,7 +70,16 @@ def run10_z_nodes(survey):
 
 
 def make_mesh(survey):
-    """AI GENERATED FUNCTION - R2_library mesh (Survey2dStructuredMesh) of the survey, laid out as Run 10."""
+    """AI GENERATED FUNCTION - R2_library mesh (Survey2dStructuredMesh) of the survey.
+
+    survey.run10_mesh (the default): laid out as Run 10, which the surrogate needs.
+    Otherwise: R2_library's default layout (14 + 14 padding columns, 8 padding rows, evenly
+    spaced electrodes from the first survey node, remotes at the mesh ends).
+    """
+    if not survey.run10_mesh:
+        return generate2DSurvey(survey_length_nodes=survey.length_nodes, survey_depth_nodes=survey.depth_nodes,
+                                num_electrodes=survey.n_electrodes, cell_width=survey.cell_m,
+                                cell_depth=survey.cell_m, electrode_sequence="plpl")
     r2_mesh = generate2DSurvey(survey_length_nodes=survey.length_nodes, survey_depth_nodes=survey.depth_nodes,
                                num_electrodes=survey.n_electrodes, cell_width=survey.cell_m,
                                cell_depth=survey.cell_m, electrode_sequence=run10_electrode_columns(survey))
@@ -127,7 +140,7 @@ def background_inputs(directory, survey):
     write_r2_in(directory, r2_mesh)
 
 
-def background_dir(survey, cache_dir=CACHE_DIR):
+def background_dir(survey, cache_dir=CACHE_DIR, timeout_s=1800):
     """AI GENERATED FUNCTION - Folder of the cached uniform-background R2 run; runs R2 once if it is missing.
 
     The folder name holds a hash of R2.in and protocol.dat, so a changed survey or mesh never
@@ -135,19 +148,32 @@ def background_dir(survey, cache_dir=CACHE_DIR):
     checked the run (R2.out says "ended normally", every measurement present).
     """
     cache_dir = Path(cache_dir)
-    staging = cache_dir / "background_staging"
-    if staging.exists():
-        shutil.rmtree(staging)
-    background_inputs(staging, survey)
-    key = hashlib.sha1((staging / "R2.in").read_bytes() + (staging / "protocol.dat").read_bytes()).hexdigest()[:12]
-    final = cache_dir / f"background_{key}"
-    if final.exists():
-        shutil.rmtree(staging)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix="background_staging_", dir=cache_dir))   # private to this process
+    try:
+        background_inputs(staging, survey)
+        key = hashlib.sha1((staging / "R2.in").read_bytes() + (staging / "protocol.dat").read_bytes()).hexdigest()[:12]
+        final = cache_dir / f"background_{key}"
+        if final.exists():
+            return final
+        n_measurements = int((staging / "protocol.dat").read_text().split()[0])
+        run_r2(staging, expected_measurements=n_measurements, timeout_s=timeout_s)
+        try:
+            staging.rename(final)
+        except OSError:                    # another process finished the same run first
+            if not final.exists():
+                raise
         return final
-    n_measurements = int((staging / "protocol.dat").read_text().split()[0])
-    run_r2(staging, expected_measurements=n_measurements)
-    staging.rename(final)
-    return final
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+
+
+def with_resistivity(forward_model, resistivity):
+    """AI GENERATED FUNCTION - Copy of the forward-model table with resis = resistivity (ohm.m, one per cell)."""
+    result = forward_model.copy()
+    result["resis"] = resistivity
+    result["log10(resis)"] = np.log10(resistivity)
+    return result
 
 
 def background_forward_model(survey, cache_dir=CACHE_DIR):

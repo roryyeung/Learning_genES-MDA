@@ -135,13 +135,12 @@ class BoxSurrogate(BatchedModel):
         return normalised * (norm.output_max - norm.output_min) + norm.output_min
 
 
-def surrogate_error_cov(cfg, batch_size=50):
-    """AI GENERATED FUNCTION - Covariance (1034, 1034) of the surrogate error, and its diagonal-only copy.
+def surrogate_errors(cfg, batch_size=50):
+    """AI GENERATED FUNCTION - Surrogate error (prediction - target) in ln(rho_a): (750, 1034).
 
-    error = prediction - target, in ln(rho_a), on the valid cells, over the 750 stored test
-    samples (x_test is memory-mapped and predicted batch_size samples at a time). The
-    covariance is about the mean error (np.cov), so a systematic bias is not in it.
-    Returns (C, C_diag).
+    One row per stored test sample, on the valid cells (x_test is memory-mapped and predicted
+    batch_size samples at a time). errors.mean(axis=0) is the bias: RMS about 0.0014, max about
+    0.0055 ln(ohm.m).
     """
     model = load_model(cfg)
     mask = valid_mask(cfg)
@@ -154,5 +153,20 @@ def surrogate_error_cov(cfg, batch_size=50):
         predicted = model.predict(batch, verbose=0)[..., 0][:, mask]
         target = np.asarray(Y_test[start:start + batch_size, ..., 0])[:, mask]
         errors.append((predicted - target) * scale)
-    C = np.cov(np.concatenate(errors), rowvar=False)
+    return np.concatenate(errors)
+
+
+def surrogate_error_cov(cfg, errors=None, batch_size=50):
+    """AI GENERATED FUNCTION - Covariance (1034, 1034) of the surrogate error, and its diagonal-only copy.
+
+    errors: the (750, 1034) result of surrogate_errors, computed here if not given (pass it to
+    avoid predicting twice when you also want the bias, errors.mean(axis=0)). The covariance is
+    about the mean error (np.cov), so the bias is not in it. Returns (C, C_diag).
+
+    C has numerical rank about 695 (singular values above 1e-12 of the largest), below 1034, because it comes from only 750 samples. C is
+    singular, so never use C alone as the data covariance R. C + R_noise is fine.
+    """
+    if errors is None:
+        errors = surrogate_errors(cfg, batch_size)
+    C = np.cov(errors, rowvar=False)
     return C, np.diag(np.diag(C))

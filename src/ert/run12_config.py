@@ -31,6 +31,8 @@ class Survey:
     """AI GENERATED FUNCTION - A synthetic surface survey on R2's structured mesh.
 
     Lengths in m; depth_m is negative (down). background_ohm_m is the resistivity outside the box.
+    run10_mesh: True lays the mesh out exactly as the Run 10 training data (needed wherever R2
+    must match the surrogate); False uses R2_library's own defaults (R2-only surveys).
     """
     length_m: float
     depth_m: float
@@ -38,6 +40,7 @@ class Survey:
     n_electrodes: int
     sequence: str
     background_ohm_m: float
+    run10_mesh: bool = True
 
     @property
     def length_nodes(self):
@@ -92,6 +95,10 @@ class Run12Config:
 # (data/261103_Training_Run_10/000_R2_PLPL_Generate_Array_261103_Training_Run_10.sh).
 SURVEY = Survey(length_m=200.0, depth_m=-25.0, cell_m=0.25, n_electrodes=48, sequence="plpl",
                 background_ohm_m=100.0)
+# The 50 m survey of the interactive lens and pixel cases: R2 only, no surrogate, so the mesh is
+# R2_library's default layout (electrodes every 2 m from x = 0 to 42 m, remotes at the mesh ends).
+SMALL_SURVEY = Survey(length_m=50.0, depth_m=-12.5, cell_m=0.5, n_electrodes=24, sequence="plpl",
+                      background_ohm_m=100.0, run10_mesh=False)
 PRIOR = BoxPrior(width_m=(1.0, 20.0), height_m=(1.0, 10.0), top_m=(-2.0, -15.0),
                  log10_rho=(math.log10(200.0), math.log10(10000.0)))
 

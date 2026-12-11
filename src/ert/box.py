@@ -27,9 +27,13 @@ def unit_to_box(u, prior=PRIOR, survey=SURVEY):
 
     u: (5, N_e), each row in [0, 1], rows in the order of PARAMETER_NAMES.
     Returns a dict of (N_e,) arrays: x_start, x_end, z_start, z_end (m, z negative down)
-    and log10_rho (log10 ohm.m).
+    and log10_rho (log10 ohm.m). Raises ValueError if u is NaN, infinite or outside [0, 1]
+    (beyond 1e-9 of rounding), which would otherwise draw a silently wrong box.
     """
     u = np.asarray(u, dtype=float)
+    if not np.all(np.isfinite(u)) or u.min() < -1e-9 or u.max() > 1 + 1e-9:
+        raise ValueError("box parameters u must be finite and in [0, 1]")
+    u = np.clip(u, 0.0, 1.0)
     width = prior.width_m[0] + u[0] * (prior.width_m[1] - prior.width_m[0])
     height = prior.height_m[0] + u[1] * (prior.height_m[1] - prior.height_m[0])
     x_start = u[2] * (survey.length_m - width)
