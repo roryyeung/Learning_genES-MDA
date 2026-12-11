@@ -8,15 +8,17 @@ so the notebook asks R2 for exactly the members the script ran, and each is read
 The surrogate is deterministic too, as long as it predicts the same batches (it does: same calls).
 
 Run 12 R2 runs (planned_runs): the stored test sample check, the truth, the two-box truth, the
-box ES-MDA (N_E x N_ITER), R2 re-runs of the final surrogate ensemble, and a few
+box ES-MDA (N_E x N_ITER), R2 re-runs of the final surrogate and final R2 ensembles, and the
 out-of-distribution members (lens and Gaussian random field). On the 2-core laptop four parallel
-runs take about 4-5 minutes, so this is about 4 hours; the final R2 ensemble is therefore not
-re-run (40 more runs). small_survey_r2 is the same for the 50 m survey of the lens and pixel
-cases, whose runs take seconds and are made by the notebook itself.
+runs take 224 s, so the 251 runs take about 4 hours. small_survey_r2 is the same for the 50 m
+survey of the lens and pixel cases, whose runs take seconds and are made by the notebook itself.
+If the cache has been filled and a box-case forward still has to run R2 (a cache miss, e.g. from a
+non-reproducible ES-MDA step), it warns, so that a slow miss is never silent.
 Every R2 call adds its run count and seconds to a ledger (cache.timed_forward), so the
 notebook can report the time the runs took even when it reads them from the cache.
 """
 import time
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -37,7 +39,7 @@ PRIOR_SEED = 42             # the N_E prior members
 NOISE_SEED = 43             # the noise added to the truth's data
 ESMDA_SEED = 44             # ES-MDA's observation perturbations
 OOD_SEED = 45               # the out-of-distribution lens and random-field members
-N_OOD = 4                   # out-of-distribution members of each kind (R2 runs are costly; see planned_runs)
+N_OOD = 10                  # out-of-distribution members of each kind
 STORED_TEST_SAMPLE = 0      # the Run 10 test sample that R2 must reproduce (section 1)
 N_WORKERS = 4               # parallel R2 runs (one core each)
 SECONDS_PER_RUN = 225       # s: wall time of one Run 12 R2 run when 4 run at once (measured 224 s on the laptop)
@@ -140,6 +142,20 @@ def stored_test_sample_box(cfg, surrogate_model, i):
 
 
 # ----------------------------------------------------- forward models ----
+def warn_on_cache_miss(forward, stage):
+    """AI GENERATED FUNCTION - Wrap forward (placed under cached_forward, so it only sees uncached members) to warn
+    when it runs although the cache has been filled: the run will be slow and suggests a determinism miss."""
+
+    def run(X):
+        """AI GENERATED FUNCTION - Warn if cache_is_filled(), then forward(X)."""
+        if cache_is_filled():
+            warnings.warn(f"{stage}: {X.shape[1]} members are not in the filled R2 cache; running R2 now "
+                          f"(about {estimated_hours(X.shape[1]) * 60:.0f} min)")
+        return forward(X)
+
+    return run
+
+
 def box_r2(cfg, stage, n_workers=N_WORKERS):
     """AI GENERATED FUNCTION - Cached R2 forward model of the box case: u (5, N_e) -> ln rho_a (1034, N_e).
 
@@ -147,7 +163,7 @@ def box_r2(cfg, stage, n_workers=N_WORKERS):
     run in chunks of n_workers, each cached as soon as it finishes.
     """
     r2 = BoxR2(cfg, WORK_DIR / "box", n_workers=n_workers)
-    return cached_forward(timed_forward(r2, LEDGER, stage), CACHE_DIR / "run12_box",
+    return cached_forward(warn_on_cache_miss(timed_forward(r2, LEDGER, stage), stage), CACHE_DIR / "run12_box",
                           key_extra=f"{cfg.survey}|box|data_vector_from_r2", chunk_size=n_workers)
 
 
@@ -160,7 +176,7 @@ def run12_mesh_r2(cfg, render_fn, model_name, stage, n_workers=N_WORKERS):
     mask = valid_mask(cfg)
     r2 = MeshR2(cfg.survey, render_fn, WORK_DIR / model_name,
                 read_data=lambda member_dir: data_vector_from_r2(member_dir, mask), n_workers=n_workers)
-    return cached_forward(timed_forward(r2, LEDGER, stage), CACHE_DIR / f"run12_{model_name}",
+    return cached_forward(warn_on_cache_miss(timed_forward(r2, LEDGER, stage), stage), CACHE_DIR / f"run12_{model_name}",
                           key_extra=f"{cfg.survey}|{model_name}|data_vector_from_r2", chunk_size=n_workers)
 
 
@@ -205,7 +221,8 @@ def planned_runs():
     """AI GENERATED FUNCTION - List of (stage, number of Run 12 R2 runs) that fill_cache makes, in order."""
     return [("stored test sample and truth", 2), ("two-box truth", 1),
             ("box ES-MDA (R2)", N_E * N_ITER), ("final surrogate ensemble through R2", N_E),
-            ("out-of-distribution lenses", N_OOD), ("out-of-distribution random fields", N_OOD)]
+            ("out-of-distribution lenses", N_OOD), ("out-of-distribution random fields", N_OOD),
+            ("final R2 ensemble through R2", N_E)]
 
 
 def cache_is_filled():
@@ -224,6 +241,7 @@ def fill_cache(cfg, n_workers=N_WORKERS, log=print):
     The calls, their order and their seeds are exactly the notebook's, so the notebook later finds
     every member in the cache. Each stage's R2 time goes to the ledger.
     """
+    DONE_FILE.unlink(missing_ok=True)                  # filling: R2 runs are expected, no cache-miss warnings
     u_true, U0 = truth_and_prior()
     surrogate_model, errors, C = surrogate_and_error(cfg)
 
@@ -237,7 +255,7 @@ def fill_cache(cfg, n_workers=N_WORKERS, log=print):
     two_box_r2(cfg, n_workers)(two_box_unit()[:, None])
 
     log("stage 3: box ES-MDA with R2")
-    run_box_esmda(box_r2(cfg, "box ES-MDA (R2)", n_workers), U0, d_obs, R_noise)
+    result_r2 = run_box_esmda(box_r2(cfg, "box ES-MDA (R2)", n_workers), U0, d_obs, R_noise)
 
     log("stage 4: the final surrogate ensemble through R2")
     result_surrogate = run_box_esmda(surrogate_model, U0, d_obs, R_noise + C)
@@ -247,5 +265,8 @@ def fill_cache(cfg, n_workers=N_WORKERS, log=print):
     lenses, fields = ood_members()
     lens_r2(cfg, n_workers)(lenses)
     grf_r2(cfg, n_workers)(fields)
+
+    log("stage 6: the final R2 ensemble through R2")
+    box_r2(cfg, "final R2 ensemble through R2", n_workers)(result_r2.X_history[-1])
     DONE_FILE.write_text(f"fill_cache finished {time.strftime('%Y-%m-%d %H:%M')}\n")
     log("done")

@@ -146,3 +146,16 @@ def test_plot_helpers_place_cells_and_outlines_correctly():
     mask = np.array([[True, False], [True, True]])
     grid = plots.pseudosection_grid(np.array([1.0, 2.0, 3.0]), mask)
     assert np.isnan(grid[0, 1]) and grid[1, 1] == 3.0
+
+
+# AI-generated test function.
+def test_cache_miss_after_filling_warns(tmp_path, monkeypatch):
+    monkeypatch.setattr(notebook05, "DONE_FILE", tmp_path / "done.txt")
+    forward = notebook05.warn_on_cache_miss(CountingForward(), "stage A")
+    U = np.full((5, 2), 0.5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        forward(U)                                          # cache not filled yet: R2 runs are expected
+    (tmp_path / "done.txt").write_text("filled")
+    with pytest.warns(UserWarning, match="stage A: 2 members are not in the filled R2 cache"):
+        forward(U)

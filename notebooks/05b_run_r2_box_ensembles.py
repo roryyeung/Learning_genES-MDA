@@ -34,8 +34,9 @@ def print_plan(n_workers, seconds_per_run):
     print(f"  {'total':<40}{total:>5} R2 runs")
     if notebook05.LEDGER.exists():
         done = json.loads(notebook05.LEDGER.read_text())
-        print(f"already run (ledger): {sum(entry['runs'] for entry in done.values())} R2 runs; "
-              "cached members are skipped, so the real time is shorter")
+        planned_stages = {stage for stage, _ in plan}
+        made = sum(entry["runs"] for stage, entry in done.items() if stage in planned_stages)
+        print(f"already run (ledger, these stages): {made} R2 runs; cached members are skipped, so the real time is shorter")
     print(f"estimate: {notebook05.estimated_hours(total, n_workers, seconds_per_run):.1f} h with {n_workers} workers "
           f"at {seconds_per_run:.0f} s per run when {n_workers} run at once")
 

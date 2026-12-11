@@ -48,4 +48,4 @@ def test_notebook_05_runs():
     # with a cold cache the box case alone takes hours, so fill the cache first.
     seconds = run_notebook("05_ERT_ESMDA_Pixel_and_Lens", timeout_s=3600)
     print(f"\nnotebook 05: {seconds / 60:.1f} min")
-    assert seconds < 3600
+    assert seconds < 900, "a warm run must take under 15 min: is the R2 cache filled?"
