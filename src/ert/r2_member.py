@@ -114,12 +114,12 @@ class MeshR2(ExternalProgramModel):
     def observation_positions(self):
         """AI GENERATED FUNCTION - (n_measurements, 2): pseudosection midpoint x (m) and pseudo-depth z (m, negative).
 
-        Pole-pole: the midpoint of electrodes N and A, and minus the distance between them,
-        for each row of protocol.dat (the same order as the default data vector).
+        Pole-pole: the midpoint of electrodes N and A, and minus 0.35 times the distance between them
+        (the median depth of investigation), for each row of protocol.dat (the default data order).
         """
         protocol = np.loadtxt(Path(self.template_dir) / "protocol.dat", skiprows=1, dtype=int)
         x_n, x_a = self.electrode_x[protocol[:, 2] - 1], self.electrode_x[protocol[:, 3] - 1]
-        return np.column_stack([(x_n + x_a) / 2, -np.abs(x_a - x_n)])
+        return np.column_stack([(x_n + x_a) / 2, -0.35 * np.abs(x_a - x_n)])
 
 
 class BoxR2(MeshR2):

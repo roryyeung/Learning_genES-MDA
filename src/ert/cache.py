@@ -11,7 +11,18 @@ from pathlib import Path
 import numpy as np
 
 
-def cached_forward(forward, cache_dir, key_extra):
+def write_atomically(path, array):
+    """AI GENERATED FUNCTION - np.save to a temporary name, then rename; the temporary file is removed on failure."""
+    temporary = path.with_name(f"{path.stem}.{os.getpid()}.tmp")
+    try:
+        with open(temporary, "wb") as file:
+            np.save(file, array)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def cached_forward(forward, cache_dir, key_extra, chunk_size=None):
     """AI GENERATED FUNCTION - Wrap forward(X (N_p, N_e)) -> Y (m, N_e) so each member is run only once.
 
     cache_dir/<sha1(params.tobytes() + key_extra)>.npy holds one member's output. key_extra must
@@ -19,6 +30,11 @@ def cached_forward(forward, cache_dir, key_extra):
     share an entry. Only the uncached members are passed to forward, in one call; outputs come
     back in the original column order. Each file is written to a temporary name and renamed, so an
     interrupted run never leaves a half-written entry.
+
+    chunk_size: if set, forward is called on the uncached members in chunks of this size and each
+    chunk is cached as soon as it returns, so a failure loses at most one chunk. A failing chunk
+    caches nothing and its error propagates; a re-run then only runs the members not yet cached.
+    A chunk whose output is not a finite (m, chunk) array raises ValueError and caches nothing.
     """
     cache_dir = Path(cache_dir)
 
@@ -30,13 +46,15 @@ def cached_forward(forward, cache_dir, key_extra):
                  for j in range(X.shape[1])]
         new = [j for j, path in enumerate(paths) if not path.exists()]
         outputs = {}
-        if new:
-            Y_new = forward(X[:, new])
-            for k, j in enumerate(new):
-                temporary = paths[j].with_name(f"{paths[j].stem}.{os.getpid()}.tmp")
-                with open(temporary, "wb") as file:
-                    np.save(file, Y_new[:, k])
-                os.replace(temporary, paths[j])
+        step = chunk_size or max(len(new), 1)
+        for start in range(0, len(new), step):
+            chunk = new[start:start + step]
+            Y_new = np.asarray(forward(X[:, chunk]), dtype=float)
+            if Y_new.ndim != 2 or Y_new.shape[1] != len(chunk) or not np.all(np.isfinite(Y_new)):
+                raise ValueError(f"forward returned a non-finite or mis-shaped output {Y_new.shape} for members {chunk}; "
+                                 "nothing cached for this chunk")
+            for k, j in enumerate(chunk):
+                write_atomically(paths[j], Y_new[:, k])
                 outputs[j] = Y_new[:, k]
         return np.column_stack([outputs[j] if j in outputs else np.load(paths[j]) for j in range(X.shape[1])])
 

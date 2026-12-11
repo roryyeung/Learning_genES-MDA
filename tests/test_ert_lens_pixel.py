@@ -54,6 +54,15 @@ def test_lens_dip_mirrors_about_xc():
 
 
 # AI-generated test function.
+def test_lens_positive_dip_rises_towards_plus_x():
+    params = CENTRED_LENS.copy()
+    params[5] = 25.0
+    xc, zc = params[:2]
+    rho = lens.render(params, np.array([xc + 4, xc + 4]), np.array([zc + 1.5, zc - 1.5]))
+    assert rho.tolist() == [10.0, 100.0]
+
+
+# AI-generated test function.
 def test_lens_values_inside_and_outside():
     rho = lens.render(CENTRED_LENS, np.array([20.0, 20.0]), np.array([-5.0, -9.0]))
     assert np.allclose(rho, [10.0, 100.0])
@@ -190,6 +199,37 @@ def test_cache_mixed_ensemble_runs_only_new_columns_and_keeps_order(tmp_path):
     assert np.array_equal(cached(X), Y) and forward.calls == []
 
 
+# AI-generated test function.
+def test_cache_chunks_survive_a_failing_later_chunk(tmp_path):
+    class FailsOnMember(CountingForward):
+        """AI GENERATED FUNCTION - Raises when asked for a column whose first entry is 5 (the third member)."""
+        def __call__(self, X):
+            """AI GENERATED FUNCTION - As CountingForward, but fails on the marked member."""
+            self.calls.append(X.copy())
+            if 5.0 in X[0]:
+                raise RuntimeError("R2 failed")
+            return np.vstack([X.sum(axis=0), X[0] * X[1]])
+
+    X = np.array([[1.0, 2.0, 5.0, 4.0], [1.0, 1.0, 1.0, 1.0]])
+    forward = FailsOnMember()
+    with pytest.raises(RuntimeError, match="R2 failed"):
+        cached_forward(forward, tmp_path, "k", chunk_size=2)(X)
+    assert len(forward.calls) == 2                                  # chunk 1 ran and was cached, chunk 2 failed
+    assert len(list(tmp_path.glob("*.npy"))) == 2 and not list(tmp_path.glob("*.tmp"))
+    retry = CountingForward()
+    Y = cached_forward(retry, tmp_path, "k", chunk_size=2)(X)
+    assert len(retry.calls) == 1 and np.array_equal(retry.calls[0], X[:, 2:])
+    assert np.array_equal(Y, np.vstack([X.sum(axis=0), X[0] * X[1]]))
+
+
+# AI-generated test function.
+def test_cache_refuses_non_finite_output(tmp_path):
+    bad = cached_forward(lambda X: np.full((2, X.shape[1]), np.nan), tmp_path, "k")
+    with pytest.raises(ValueError, match="non-finite"):
+        bad(np.ones((2, 1)))
+    assert not list(tmp_path.glob("*"))
+
+
 # ---------------------------------------------------------- R2, 50 m ----
 # AI-generated test function.
 def test_small_survey_mesh_is_library_default_and_run10_mesh_unchanged():
@@ -227,7 +267,7 @@ def test_mesh_r2_on_small_survey_times_a_run_and_sees_a_clay_lens(tmp_path):
 
     positions = r2.observation_positions()
     assert positions.shape == (r2.n_measurements, 2)
-    assert positions[:, 1].max() < 0 and 0 < positions[:, 0].min() and positions[:, 0].max() < 42   # N, A are inner electrodes
+    assert positions[:, 1].min() >= -0.35 * 42 - 1e-9 and positions[:, 1].max() < 0 and 0 < positions[:, 0].min() and positions[:, 0].max() < 42   # N, A are inner electrodes
 
     # The pixel parameterisation reuses the same runner.
     cells = r2.background

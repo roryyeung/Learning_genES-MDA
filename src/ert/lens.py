@@ -26,9 +26,14 @@ class LensPrior:
 
     Lengths in m (zc negative, down); dip in degrees; resistivities in log10(ohm.m)
     (lens 3-50 ohm.m: clay; background 50-316 ohm.m).
+
+    Positive dip means the lens rises towards +x (x to the right, z up). Any part of a lens above
+    z = 0 is cut off by the surface (an outcrop, not a bug). SMALL_SURVEY's inner electrodes span
+    x = 0 to 42 m at 2 m spacing, so the fine mesh's last 8 m (x = 42 to 50 m) has no electrodes;
+    xc and zc are bounded to keep the lens where the data are sensitive.
     """
-    xc: tuple = (8.0, 42.0)
-    zc: tuple = (-9.0, -1.5)
+    xc: tuple = (6.0, 40.0)
+    zc: tuple = (-7.0, -1.5)
     length: tuple = (3.0, 20.0)
     thickness: tuple = (0.5, 4.0)
     roundness: tuple = (2.0, 10.0)

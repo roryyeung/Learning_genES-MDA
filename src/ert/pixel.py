@@ -17,6 +17,8 @@ class GridMap:
 
     cell_x, cell_z: (n,) cell centres of the mesh (m, z negative down). length_m, depth_m: size of
     the survey area covered by the blocks (m, depth positive). to_mesh then gives one value per cell.
+    On SMALL_SURVEY the electrodes span x = 0 to 42 m, so blocks at x > 42 m and the deepest blocks
+    are constrained by the prior only.
     """
 
     def __init__(self, nz, nx, cell_x, cell_z, length_m, depth_m):
@@ -38,7 +40,10 @@ class GridMap:
 
 
 def block_positions(grid):
-    """AI GENERATED FUNCTION - (nz*nx, 2) block centres (x m, z m negative down), in parameter order. Used for localisation."""
+    """AI GENERATED FUNCTION - (nz*nx, 2) block centres (x m, z m negative down), in parameter order. Used for localisation.
+
+    Blocks at x > 42 m (beyond the last electrode) and the deepest blocks are constrained by the prior only.
+    """
     x = (np.arange(grid.nx) + 0.5) * grid.dx
     z = -(np.arange(grid.nz) + 0.5) * grid.dz
     x_grid, z_grid = np.meshgrid(x, z)                      # shape (nz, nx): row = depth
@@ -65,7 +70,7 @@ def grf_prior(nz, nx, dx, dz, corr_len_x=8.0, corr_len_z=2.0, mean_log10=2.0, st
         eigenvalues = np.fft.fft2(correlation).real
         if eigenvalues.min() >= -1e-10 * eigenvalues.max():
             break
-    clipped = np.mean(eigenvalues < 0)
+    clipped = np.mean(eigenvalues < -1e-10 * eigenvalues.max())
     if clipped > 0:
         warnings.warn(f"grf_prior: clipped {100 * clipped:.2f}% of negative circulant eigenvalues; "
                       "the field covariance is only approximately the target")

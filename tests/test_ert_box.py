@@ -320,6 +320,7 @@ def test_surrogate_error_cov(cfg):
     assert errors.shape == (750, 1034) and bias.shape == (1034,)
     assert 0.005 <= rms_error <= 0.012                    # ln(ohm.m): a units slip (e.g. normalised units) would fail this
     assert np.sqrt(np.mean(bias ** 2)) < 0.003 and np.abs(bias).max() < 0.01
+    # rank 695 (the docstring) counts singular values above 1e-12 of the largest; numpy's default tolerance gives 749
     assert rank < 1034                                    # from 750 samples: C alone is singular, never use it as R
     assert C.shape == C_diag.shape == (1034, 1034)
     assert np.allclose(C, C.T)
