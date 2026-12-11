@@ -9,4 +9,6 @@ Modules:
     r2_member     MeshR2 (any parameterisation) and BoxR2: one R2 run per ensemble member
     cache         cached_forward: each member's output stored on disk, run once
     surrogate     the data vector (ln rho_a on 1034 cells) and BoxSurrogate (DNN_Tuned)
+    notebook05    notebook 05's settings, seeds and cached R2 runs (shared with notebooks/05b_run_r2_box_ensembles.py)
+    plots         small plotting helpers of notebook 05
 """
