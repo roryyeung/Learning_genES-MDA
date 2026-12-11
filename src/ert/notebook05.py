@@ -10,7 +10,7 @@ The surrogate is deterministic too, as long as it predicts the same batches (it 
 Run 12 R2 runs (planned_runs): the stored test sample check, the truth, the two-box truth, the
 box ES-MDA (N_E x N_ITER), R2 re-runs of the final surrogate and final R2 ensembles, and the
 out-of-distribution members (lens and Gaussian random field). On the 2-core laptop four parallel
-runs take 224 s, so the 251 runs take about 4 hours. small_survey_r2 is the same for the 50 m
+runs take 224 s, so the 263 runs take about 4 hours. small_survey_r2 is the same for the 50 m
 survey of the lens and pixel cases, whose runs take seconds and are made by the notebook itself.
 If the cache has been filled and a box-case forward still has to run R2 (a cache miss, e.g. from a
 non-reproducible ES-MDA step), it warns, so that a slow miss is never silent.

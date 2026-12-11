@@ -15,10 +15,12 @@ cells = []
 
 
 def md(text):
+    """AI GENERATED FUNCTION - Append a Markdown cell with the given text."""
     cells.append(nbformat.v4.new_markdown_cell(text.strip("\n")))
 
 
 def code(text):
+    """AI GENERATED FUNCTION - Append a code cell with the given source."""
     cells.append(nbformat.v4.new_code_cell(text.strip("\n")))
 
 
@@ -256,12 +258,12 @@ Three small helpers for the rest of the notebook: the misfit $\chi^2/m$, the phy
 
 code(r"""
 def chi2_per_m(Y, d_obs, sigma=NOISE_SIGMA):
-    # misfit of the ensemble-mean prediction in units of the noise; about 1 = fitted to the noise level
+    '''AI GENERATED FUNCTION - Misfit of the ensemble-mean prediction in units of the noise; about 1 = fitted to the noise level.'''
     return float(np.mean(((Y.mean(axis=1) - d_obs) / sigma) ** 2))
 
 
 def box_quantities(U):
-    # physical quantities of each box of an ensemble U (5, N_e)
+    '''AI GENERATED FUNCTION - Physical quantities of each box of an ensemble U (5, N_e).'''
     geometry = box.unit_to_box(U)
     return {"width (m)": geometry["x_end"] - geometry["x_start"],
             "height (m)": geometry["z_start"] - geometry["z_end"],
@@ -271,7 +273,7 @@ def box_quantities(U):
 
 
 def in_band(samples, truth):
-    # True if the truth lies between the 5th and 95th percentile of the samples
+    '''AI GENERATED FUNCTION - True if the truth lies between the 5th and 95th percentile of the samples.'''
     low, high = np.percentile(samples, [5, 95])
     return bool(low <= truth <= high)
 """)
@@ -412,7 +414,7 @@ plt.tight_layout()
 md(r"""
 **What to notice.** For boxes from the prior the surrogate's error (0.002-0.012, mean 0.007) is at the level of the test-set error, well below the noise. For the lenses (0.10-0.72, mean 0.38) and the random fields (0.19-0.81, mean 0.46) it is 3 to 27 times the noise, about 13-15 times on average: the network answers, with no warning, and wrongly.
 The scatter plot shows how: the box points sit on the 1:1 line, but for lenses and fields the surrogate's predictions stay near the plain 100 Ω·m response ($\ln\rho_a \approx 4.6$) wherever R2 goes lower, with a few spurious spikes. It cannot produce $\rho_a$ below about 85 Ω·m, the bottom of its training outputs.
-Ten members of each kind are still few, but the mean error is 50-60 times the box members' mean (0.007), and even the best out-of-distribution member is 14 times it, so more members would not change the conclusion.
+Ten members of each kind are still few, but the mean error is 53 (lenses) and 63 (fields) times the box members' mean (0.007), and even the best out-of-distribution member is 14 times it, so more members would not change the conclusion.
 So a surrogate may only be used inside its training distribution: here, the box prior with its ranges, enforced by the transform. A surrogate prior wider than its training distribution is a rule broken, not a modelling choice.
 
 ### 2.5 When the assumption is wrong: two boxes, inverted with the one-box prior
@@ -532,7 +534,7 @@ md(r"""
   ES-MDA brings the misfit to the noise level (0.99 for the final ensemble's own R2 runs) and places the posterior boxes at the right $x$ (149.9 ± 1.9 m against 151.6 m).
 - **But this posterior is overconfident.** For 4 of the 5 quantities the truth lies outside the 5-95 % band. The posterior box is smaller (10.7 × 8.0 m against 12.9 × 9.1 m) and much more resistive ($\log_{10}\rho$ = 3.61 against 2.81, about 4000 against 650 Ω·m).
   That is the trade-off of a resistive body, a smaller, more resistive box looking much like a larger, less resistive one, and the data cannot separate them: the posterior predicts the data as well as the truth does ($\chi^2/m$ 0.99 for both).
-  An honest posterior would spread along that trade-off; this 40-member ensemble has collapsed onto one part of it. §4 tests that cheaply with the surrogate: a 200-member ensemble is many times wider ($x$ ± 22 m against ± 2 m).
+  An honest posterior would spread along that trade-off; this 40-member ensemble has collapsed onto one part of it. §4 tests that cheaply with the surrogate: with the same $\mathbf{R}$ (noise only), a 200-member ensemble is far wider ($x$ ± 13 m against ± 2 m).
 - The last point of the misfit plot is the final ensemble run through R2: 40 more runs, about 34 minutes of R2, made when the cache was filled.
 """)
 
@@ -584,7 +586,7 @@ U0_large = np.random.default_rng(SEED + 5).uniform(size=(5, BOX_N_E_LARGE))     
 
 
 def run_large(R):
-    # the box ES-MDA with the surrogate and BOX_N_E_LARGE members; returns the final ensemble
+    '''AI GENERATED FUNCTION - The box ES-MDA with the surrogate and BOX_N_E_LARGE members; returns the final ensemble.'''
     result = run_esmda(surrogate_model, U0_large, d_obs, R, n_iter=notebook05.N_ITER,
                        transform=box.box_transform(), rng=np.random.default_rng(SEED + 6))
     return result.X_history[-1]
@@ -741,7 +743,7 @@ print(f"N_p = {X0_pixel.shape[0]}, N_e = {PIXEL_N_E}, m = {len(d_lens)}")
 
 
 def pixel_r2(stage):
-    # the cached R2 forward model of the pixel grid; stage names its entry in the R2 time ledger
+    '''AI GENERATED FUNCTION - The cached R2 forward model of the pixel grid; stage names its entry in the R2 time ledger.'''
     _, forward = notebook05.small_survey_r2(grid.render_forward_model, model_name, stage, N_WORKERS)
     return forward
 
@@ -760,7 +762,7 @@ print("(all runs start from the same prior ensemble, so its R2 runs are made onc
 
 code(r"""
 def block_image(values):
-    # (nz*nx,) block values -> image rows = depth
+    '''AI GENERATED FUNCTION - Reshape (nz*nx,) block values into an image whose rows are depth.'''
     return np.reshape(values, (PIXEL_NZ, PIXEL_NX))
 
 
@@ -830,12 +832,12 @@ ledger = json.loads(notebook05.LEDGER.read_text())
 
 
 def r2_minutes(*stages):
-    # R2 time recorded in the ledger for the given stages, in minutes
+    '''AI GENERATED FUNCTION - R2 time recorded in the ledger for the given stages, in minutes.'''
     return sum(ledger[stage]["seconds"] for stage in stages if stage in ledger) / 60
 
 
 def unit_error(X, truth, low, high):
-    # RMS over the parameters of |posterior mean - truth| / (high - low)
+    '''AI GENERATED FUNCTION - RMS over the parameters of |posterior mean - truth| / (high - low).'''
     return float(np.sqrt(np.mean(((X.mean(axis=1) - truth) / (high - low)) ** 2)))
 
 
