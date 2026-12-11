@@ -3,9 +3,14 @@
 R2 runs take seconds to minutes each, so a member that has been run before is read back instead
 of run again. The file name is the SHA-1 of the member's parameters (as float64 bytes) and
 key_extra, a string naming everything else the output depends on (survey, mesh, data vector).
+
+timed_forward keeps a small JSON ledger of how many runs a forward model really made and how long
+they took, so a notebook that reads its runs from the cache can still report what they cost.
 """
 import hashlib
+import json
 import os
+import time
 from pathlib import Path
 
 import numpy as np
@@ -57,5 +62,30 @@ def cached_forward(forward, cache_dir, key_extra, chunk_size=None):
                 write_atomically(paths[j], Y_new[:, k])
                 outputs[j] = Y_new[:, k]
         return np.column_stack([outputs[j] if j in outputs else np.load(paths[j]) for j in range(X.shape[1])])
+
+    return run
+
+
+def timed_forward(forward, ledger_path, name):
+    """AI GENERATED FUNCTION - Wrap forward so each call adds its member count and wall time to a JSON ledger.
+
+    ledger_path holds {name: {"runs": ..., "seconds": ...}}; entries accumulate over calls and
+    sessions. Put it inside cached_forward (cached_forward(timed_forward(r2, ...), ...)), so only
+    the members that really run are counted.
+    """
+    ledger_path = Path(ledger_path)
+
+    def run(X):
+        """AI GENERATED FUNCTION - forward(X), then add X.shape[1] runs and the seconds taken to entry `name`."""
+        start = time.perf_counter()
+        Y = forward(X)
+        seconds = time.perf_counter() - start
+        ledger = json.loads(ledger_path.read_text()) if ledger_path.exists() else {}
+        entry = ledger.setdefault(name, {"runs": 0, "seconds": 0.0})
+        entry["runs"] += X.shape[1]
+        entry["seconds"] += seconds
+        ledger_path.parent.mkdir(parents=True, exist_ok=True)
+        ledger_path.write_text(json.dumps(ledger, indent=1))
+        return Y
 
     return run

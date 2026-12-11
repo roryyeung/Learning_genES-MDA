@@ -13,7 +13,7 @@ import pytest
 from scipy.stats import ks_2samp
 
 from esmda_lib import BatchedModel, ExternalProgramModel
-from ert import box, mesh, r2_member, run12_config, surrogate
+from ert import box, mesh, notebook05, r2_member, run12_config, surrogate
 from ML_library.processing_run12 import data_to_arrays, tablular_coords_to_grid
 from r2_test_utils import write_res_dat as generator_write_res_dat
 
@@ -31,29 +31,6 @@ def cfg():
 def background(cfg):
     """AI GENERATED FUNCTION - The 100 ohm.m forward model of the Run 10 mesh (one R2 run, cached)."""
     return mesh.background_forward_model(cfg.survey)
-
-
-def stored_box_of_test_sample(cfg, surrogate_model, i):
-    """AI GENERATED FUNCTION - Unit parameters u (5,) of x_test sample i, found by exact input match.
-
-    The candidates are the rows of box_parameters.csv whose box resistivity equals the
-    largest resistivity of sample i (to 1e-4 in log10). Each candidate is rendered with
-    the surrogate's to_input; exactly one must equal x_test[i] within 1e-6.
-    """
-    x_test = np.load(cfg.x_test_path, mmap_mode="r")
-    boxes = pd.read_csv(cfg.box_csv)
-    norm = cfg.norm
-    log10_rho_max = (x_test[i].max() * (norm.input_max - norm.input_min) + norm.input_min) / math.log(10)
-    candidates = boxes[np.abs(boxes["log10_box_resistivity"] - log10_rho_max) < 1e-4]
-    matches = []
-    for _, row in candidates.iterrows():
-        u = box.box_to_unit({"x_start": row["x_start"], "x_end": row["x_end"], "z_start": row["z_start"],
-                             "z_end": row["z_end"], "log10_rho": row["log10_box_resistivity"]})
-        rendered = surrogate_model.to_input(u.T)[0]
-        if np.allclose(rendered, x_test[i], rtol=0, atol=1e-6):
-            matches.append(u[:, 0])
-    assert len(matches) == 1, f"x_test[{i}]: {len(matches)} matching rows among {len(candidates)} candidates"
-    return matches[0]
 
 
 def round_to_tf32(values):
@@ -239,7 +216,7 @@ def test_r2_member_reproduces_stored_run10_test_sample(cfg, background, tmp_path
     Y_test = np.load(cfg.Y_test_path, mmap_mode="r")
     surrogate_model = surrogate.BoxSurrogate(cfg)
     test_samples = [0, 1, 2]
-    U = np.column_stack([stored_box_of_test_sample(cfg, surrogate_model, i) for i in test_samples])
+    U = np.column_stack([notebook05.stored_test_sample_box(cfg, surrogate_model, i) for i in test_samples])
 
     # The surrogate input of the matched parameters equals the stored input.
     inputs = surrogate_model.to_input(U.T)

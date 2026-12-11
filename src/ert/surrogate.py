@@ -112,21 +112,41 @@ class BoxSurrogate(BatchedModel):
         """AI GENERATED FUNCTION - Model prediction for a (B, 107, 827, 1) float32 batch -> (B, 45, 44, 1)."""
         return self.model.predict(batch, verbose=0)
 
-    def to_input(self, params):
-        """AI GENERATED FUNCTION - (N_e, 5) unit parameters -> (N_e, 107, 827, 1) float32 surrogate inputs."""
+    def load_background(self):
+        """AI GENERATED FUNCTION - The 100 ohm.m forward model of the Run 10 mesh (loaded once) and its grid index."""
         if self.background is None:
             self.background = mesh.background_forward_model(self.cfg.survey, self.cache_dir)
             self.rows, self.columns, self.grid_shape = input_grid_index(self.background)
+        return self.background
+
+    def to_input(self, params):
+        """AI GENERATED FUNCTION - (N_e, 5) unit parameters -> (N_e, 107, 827, 1) float32 surrogate inputs."""
+        background = self.load_background()
+        return self.inputs_from_forward_models([render_box(background, u, self.cfg.survey) for u in params])
+
+    def inputs_from_forward_models(self, forward_models):
+        """AI GENERATED FUNCTION - Forward-model tables (any model drawn on the Run 10 mesh) -> (N, 107, 827, 1) inputs.
+
+        The training run's input chain: resistivity as R2 echoes it, ln and min-max scaling, gridding.
+        """
+        self.load_background()
         norm = self.cfg.norm
-        inputs = np.full((len(params), *self.grid_shape, 1), np.nan, dtype=np.float32)
-        for j, u in enumerate(params):
-            forward_model = render_box(self.background, u, self.cfg.survey)
+        inputs = np.full((len(forward_models), *self.grid_shape, 1), np.nan, dtype=np.float32)
+        for j, forward_model in enumerate(forward_models):
             table = forward_model[["x", "z", "resis"]].to_numpy(dtype=np.float64, copy=True)
             table[:, 2] = as_written_by_r2(table[:, 2])
             table = table.astype(np.float32)           # data_to_arrays reads float32
             normalize_array_log(table, norm.input_min, norm.input_max, inplace=True)
             inputs[j, self.rows, self.columns, 0] = table[:, 2]
         return inputs
+
+    def predict_forward_models(self, forward_models):
+        """AI GENERATED FUNCTION - ln(rho_a) (1034, N) the surrogate predicts for N forward-model tables drawn on the Run 10 mesh.
+
+        For boxes this equals calling the model on their u. Any other model (a lens, a random field,
+        two boxes) is outside the training distribution: the network still answers, with no warning.
+        """
+        return self.from_output(self.predict_fn(self.inputs_from_forward_models(forward_models))).T
 
     def from_output(self, outputs):
         """AI GENERATED FUNCTION - (B, 45, 44, 1) normalised predictions -> (B, 1034) ln(rho_a) on the valid cells."""
