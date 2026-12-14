@@ -32,7 +32,7 @@ def test_truth_prior_and_noise_are_fixed_and_inside_the_unit_box():
     again_true, again_U0 = notebook05.truth_and_prior()
     assert u_true.shape == (5,) and U0.shape == (5, notebook05.N_E)
     assert np.array_equal(u_true, again_true) and np.array_equal(U0, again_U0)
-    assert np.array_equal(u_true, np.random.default_rng(7).uniform(size=5))         # the brief's seed 7
+    assert np.array_equal(u_true, np.random.default_rng(7).uniform(size=5))         # seed 7
     assert np.all((U0 > 0) & (U0 < 1))
     d = np.zeros(1034)
     noise = notebook05.add_noise(d)

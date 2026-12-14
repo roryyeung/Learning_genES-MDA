@@ -61,7 +61,11 @@ def box_to_unit(box, prior=PRIOR, survey=SURVEY):
 
 
 def box_transform():
-    """AI GENERATED FUNCTION - ES-MDA transform for u: logit on each of the 5 rows, so u stays in (0, 1)."""
+    """AI GENERATED FUNCTION - ES-MDA transform for u: logit on each of the 5 rows, so u stays in (0, 1).
+
+    Inflation is applied in physical space after transform.backward, so with this bounded transform
+    and inflation > 1 a member can leave (0, 1).
+    """
     return PerRow([LogitBounded(0.0, 1.0) for _ in PARAMETER_NAMES])
 
 

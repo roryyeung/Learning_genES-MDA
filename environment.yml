@@ -23,5 +23,5 @@ dependencies:
   - ipython
   - pip
   - pip:
-      - tensorflow[and-cuda]==2.21.*
+      - tensorflow==2.21.*
       - keras==3.15.*

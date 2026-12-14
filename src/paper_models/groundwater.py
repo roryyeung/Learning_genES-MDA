@@ -270,6 +270,7 @@ class ModflowCase2:
     """
 
     def __init__(self, case_dir, exe, work_root, cmd_prefix=None, n_workers=4, timeout_s=None):
+        """AI GENERATED FUNCTION - Read the Case 2 grid and observation points and set up the MODFLOW template."""
         self.grid = AyvazGrid.from_case_dir(case_dir)
         self.obs_xy = np.loadtxt(Path(case_dir) / "Obs.txt")[:, :2]
         template_dir = Path(work_root) / "template"

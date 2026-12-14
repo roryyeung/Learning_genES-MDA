@@ -1,4 +1,4 @@
-"""AI GENERATED FUNCTION - Build notebooks/05_ERT_ESMDA_Pixel_and_Lens.ipynb (unexecuted) from the cells below.
+"""AI GENERATED FILE - Build notebooks/05_ERT_ESMDA_Pixel_and_Lens.ipynb (unexecuted) from the cells below.
 
 Usage, from the repository root:
     python notebooks/tools/build_nb05.py
@@ -119,7 +119,7 @@ PIXEL_N_E = 100
 PIXEL_N_ITER = 4
 PIXEL_NZ, PIXEL_NX = 25, 100           # blocks of 0.5 m over 12.5 m x 50 m
 GRF = dict(corr_len_x=8.0, corr_len_z=2.0, mean_log10=2.0, std_log10=0.4)   # prior: Gaussian random field of log10(rho)
-LOCALISATION_LENGTHS = (6.0, 12.0, 24.0)   # m, Gaspari-Cohn lengths b to compare (weight 0 beyond 2b); 6 m is the brief's
+LOCALISATION_LENGTHS = (6.0, 12.0, 24.0)   # m, Gaspari-Cohn lengths b to compare (weight 0 beyond 2b); 6 m is the shortest
 
 plt.rcParams["figure.dpi"] = 90
 plt.rcParams["axes.grid"] = True
@@ -718,9 +718,9 @@ So the only change is the prior, and it says "a smooth random field", not "one l
 
 **Why localisation.** The update moves each block by its estimated correlation with each datum, $\mathbf{C}_{XY}$, computed from 100 members. A true correlation of zero is estimated as about $\pm 1/\sqrt{N_e} = \pm 0.1$ by chance (notebook 01),
 and with 2500 blocks and 231 data there are half a million such chance correlations. They move blocks that the data cannot see and shrink their spread for no reason. Gaspari-Cohn localisation (Eq. 13) multiplies $\mathbf{C}_{XY}$ and $\mathbf{C}_{YY}$
-by a weight that is 1 at distance 0 and 0 beyond $2b$, so only nearby block-datum pairs can interact. Three lengths are compared: $b$ = 6 m (the brief's value), 12 m and 24 m. A datum's position is its pseudosection point: the midpoint of electrodes A and N, at a pseudo-depth $0.35\,|x_A - x_N|$ (the median depth of investigation of a pole-pole pair).
+by a weight that is 1 at distance 0 and 0 beyond $2b$, so only nearby block-datum pairs can interact. Three lengths are compared: $b$ = 6 m, 12 m and 24 m. A datum's position is its pseudosection point: the midpoint of electrodes A and N, at a pseudo-depth $0.35\,|x_A - x_N|$ (the median depth of investigation of a pole-pole pair).
 
-Rory's 50 × 100 grid is the config value `PIXEL_NZ = 50`; on this 12.5 m deep mesh its 0.25 m blocks would be thinner than the 0.5 m cells, so half of them would contain no cell. Use it with a finer mesh.
+The config here is `PIXEL_NZ = 25`, `PIXEL_NX = 100`: 2500 blocks of 0.5 m. A 50 × 100 grid (0.25 m blocks) would be thinner than this mesh's 0.5 m cells, so half of its blocks would contain no cell; use it only with a finer mesh.
 """)
 
 code(r"""
@@ -879,6 +879,8 @@ for stage, entry in ledger.items():
 """)
 
 md(r"""
+*Ledger note:* the two out-of-distribution stages show 14 runs each in the ledger above, but the plan needs only 10 each. The extra 4 each are left over from earlier development runs of the same stages, which the ledger keeps adding up.
+
 **What to notice.** The lens inversion is the clean success: few parameters, a strong signal, the data fitted to the noise level and every true value inside its band. The box case's truth is a weak target, and its 40-member posteriors are narrower than they should be (§3, §4).
 The pixel inversion gives a blurred picture whose quality depends on the localisation. The parameter errors are not comparable across rows (different parameterisations, different units), but the misfits are: all are of the final ensembles, run through R2 unless marked (surrogate).
 The surrogate gives nearly the R2 answer at a tiny fraction of the cost, on the box only, and allows ensembles that R2 cannot afford. R2 on the 200 m survey is the expensive part of everything here: about 1 minute per run alone, 224 s for four at once on this laptop.

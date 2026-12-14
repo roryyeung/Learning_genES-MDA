@@ -86,6 +86,7 @@ class MeshR2(ExternalProgramModel):
 
     def __init__(self, survey, render_fn, work_root, read_data=None, n_workers=4, cmd_prefix=None,
                  timeout_s=1800, cache_dir=mesh.CACHE_DIR):
+        """AI GENERATED FUNCTION - Store the survey, the renderer that writes R2 inputs, and the run settings."""
         self.survey = survey
         self.render_fn = render_fn
         self.read_data = read_data or ln_apparent_resistivity
@@ -131,6 +132,7 @@ class BoxR2(MeshR2):
     """
 
     def __init__(self, cfg, work_root, n_workers=4, cmd_prefix=None, timeout_s=1800, cache_dir=mesh.CACHE_DIR):
+        """AI GENERATED FUNCTION - Set up the R2 box-case forward model from the box configuration."""
         self.mask = valid_mask(cfg)
         super().__init__(cfg.survey, lambda background, u: render_box(background, u, cfg.survey), work_root,
                          read_data=lambda member_dir: data_vector_from_r2(member_dir, self.mask),

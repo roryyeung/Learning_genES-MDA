@@ -28,7 +28,7 @@ from pathlib import Path
 import numpy as np
 from scipy.sparse import coo_matrix
 
-from esmda_lib import ExternalProgramModel
+from esmda_lib import EsmdaResult, ExternalProgramModel
 from paper_models.groundwater import AyvazGrid, cell_of, darcy_velocity, face_flows, steady_heads
 
 DOWNWIND_WEIGHT = 0.2     # share of the downstream cell in the face concentration (0 = pure upwind)
@@ -50,6 +50,7 @@ def rate_matrix(grid, heads, K_zone, porosity, alpha_L, alpha_T, open_boundary=T
     rows, cols, values = [], [], []
 
     def add(row_cell, col_cell, rate):
+        """AI GENERATED FUNCTION - Record one transfer of water between two cells as a matrix entry."""
         rows.append(index[row_cell]); cols.append(index[col_cell]); values.append(rate / water_volume)
 
     net_inflow = {cell: 0.0 for cell in cells}                                   # water in minus water out through faces
@@ -145,6 +146,7 @@ class Mt3dCase3:
     """
 
     def __init__(self, case_dir, exe, work_root, cmd_prefix=None, n_workers=4, timeout_s=120):
+        """AI GENERATED FUNCTION - Read the Case 3 grid, observation wells and sources, and set up the MT3D template."""
         self.grid = AyvazGrid.from_case_dir(case_dir)
         self.obs = np.loadtxt(Path(case_dir) / "Obs.txt")
         self.sources_rc = [(3, 3), (3, 6)]           # S1_loc, S2_loc of Case3/Mod.py ([row, col, layer], 1-based)
@@ -243,7 +245,6 @@ def save_esmda_runs(runs, provenance, path=ESMDA_RUN_FILE):
 
 def load_esmda_runs(path=ESMDA_RUN_FILE):
     """AI GENERATED FUNCTION - ({name: EsmdaResult}, provenance) from the committed file; needs no wine."""
-    from esmda_lib import EsmdaResult
     runs = {}
     with np.load(path) as saved:
         for name in sorted({key.split("__")[0] for key in saved.files if "__" in key}):

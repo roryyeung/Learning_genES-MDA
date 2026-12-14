@@ -18,8 +18,10 @@ def muskingum(q_in, dt_s, K_s, x_musk):
     q_in: (n_t,) or (n_t, N_e) inflow in m3/s. K_s: storage time of the reach (s).
     x_musk: weighting factor, 0 to 0.5 (0 = pure storage, 0.5 = pure delay).
     Each outflow value is c0 * inflow_now + c1 * inflow_before + c2 * outflow_before,
-    with c0 + c1 + c2 = 1. All three are non-negative (no dip below the inflow) when
-    K_s * x_musk <= dt_s / 2 and K_s * (1 - x_musk) >= dt_s / 2. The reach starts at steady state (outflow = first inflow).
+    with c0 + c1 + c2 = 1. All three are non-negative when K_s * x_musk <= dt_s / 2 and
+    K_s * (1 - x_musk) >= dt_s / 2; the outflow is then a weighted average of past values, so it
+    stays within the range of the inflow. It still lags the inflow: below it while the inflow rises,
+    above it while it falls. The reach starts at steady state (outflow = first inflow).
     """
     denominator = K_s * (1 - x_musk) + 0.5 * dt_s
     c0 = (0.5 * dt_s - K_s * x_musk) / denominator

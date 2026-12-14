@@ -22,6 +22,7 @@ class GridMap:
     """
 
     def __init__(self, nz, nx, cell_x, cell_z, length_m, depth_m):
+        """AI GENERATED FUNCTION - Store the pixel grid and map each mesh cell to its pixel."""
         self.nz, self.nx = nz, nx
         self.dx, self.dz = length_m / nx, depth_m / nz
         column = np.clip(np.floor(np.asarray(cell_x) / self.dx), 0, nx - 1).astype(int)

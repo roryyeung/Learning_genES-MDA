@@ -100,6 +100,7 @@ class BoxSurrogate(BatchedModel):
     """
 
     def __init__(self, cfg, batch_size=128, cache_dir=mesh.CACHE_DIR):
+        """AI GENERATED FUNCTION - Load the surrogate model and the valid-data mask for this configuration."""
         self.cfg = cfg
         self.mask = valid_mask(cfg)
         self.model = load_model(cfg)

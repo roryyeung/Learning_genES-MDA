@@ -226,7 +226,8 @@ def run_esmda(forward, X0, d_obs, R, n_iter, alpha_geo=1.0, transform=Identity()
     Each iteration: forward -> transform -> update (Eq. 5) -> relax (Eq. 8)
     -> back-transform -> inflate (Eq. 14).
     rho: optional (rho_xy, rho_yy) from localisation_matrices.
-    inflation: factor on the spread around the mean (1 = off).
+    inflation: factor on the spread around the mean (1 = off). It is applied in physical space, after
+        transform.backward, so with a bounded transform and inflation > 1 a member can leave (lo, hi).
     relaxation: w in Eq. 8; X_new = (1-w) X_new + w X_old (0 = off).
     eps: optional (m, N_e) perturbations from N(0, R), scaled by sqrt(alpha_i)
     in the update. If None, they are drawn with rng.
@@ -297,6 +298,7 @@ class ExternalProgramModel:
     def __init__(self, template_dir, write_input, cmd, read_output, work_root,
                  n_workers=os.cpu_count(), cmd_prefix=None, check=None,
                  timeout_s=None, clear_before_run=()):
+        """AI GENERATED FUNCTION - Store the run settings (template folder, input writer, command, output reader, workers)."""
         self.template_dir = Path(template_dir)
         self.write_input = write_input
         self.cmd = list(cmd)
@@ -351,6 +353,7 @@ class BatchedModel:
     """
 
     def __init__(self, predict_fn, to_input, from_output, batch_size=256):
+        """AI GENERATED FUNCTION - Store the prediction function and the input/output converters."""
         self.predict_fn = predict_fn
         self.to_input = to_input
         self.from_output = from_output
